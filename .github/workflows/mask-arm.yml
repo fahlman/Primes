@@ -1,0 +1,56 @@
+name: Why the mask is slow on arm64
+
+# Diagnosis for fahlman/Primes#74 (Ryan, 2027-01-01: "Fix ARM."). One thread.
+on:
+  push:
+    branches: [claude/mask-sieve]
+    paths: [.github/workflows/mask-arm.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  masks:
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: 95b6354127d72f60ebe006615921c682ae9c1d0c
+          sparse-checkout: PrimeSwift/solution_1
+          path: upstream
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: |
+            fork/swift/mask-bench
+            PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+          path: fork
+          persist-credentials: false
+      - name: Build, check and time
+        run: |
+          set -eu
+          lscpu | grep -E 'Model name|L1d|L2|L3'
+          sieve=PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+          mkdir bench
+          cp fork/fork/swift/mask-bench/MaskBench.swift bench/
+          sed -e 's/    private func/    func/' -e 's/class PrimeSieve /class GeneratedSieve /' "upstream/$sieve" > bench/Generated.swift
+          sed -e 's/    private func/    func/' "fork/$sieve" > bench/PrimeSieve.swift
+          docker pull -q swift:6.3.3
+          docker run --rm --network none -v "$PWD/bench:/w:ro" -w /w swift:6.3.3 bash -c '
+            set -eu
+            flags="-O -whole-module-optimization"
+            if [ "$(uname -m)" = x86_64 ]; then flags="$flags -target-cpu haswell"; fi
+            swiftc $flags MaskBench.swift Generated.swift PrimeSieve.swift -o /tmp/bench
+            /tmp/bench
+            objdump -d --no-show-raw-insn /tmp/bench > /tmp/all.s
+            for name in markMaskedMultiples 7alignedyy; do
+              echo "== $name"
+              awk -v n="$name" "/^[0-9a-f]+ <.*>:/ {on = index(\$0, n) > 0} on" /tmp/all.s | head -330
+            done'
