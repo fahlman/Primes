@@ -52,7 +52,7 @@ func integer(_ text: String) throws -> Int {
 // calls into absolute marked positions and compare with a plain linear sequence.
 func checkSchedules(_ output: String) throws -> [String: Int] {
     var factors = 0, calls = 0, marks = 0
-    for (width, lower, upper, helper) in [(64, 5, 63, "markWord"), (128, 65, 111, "markVectorWord")] {
+    for (width, lower, upper, helper) in [(64, 3, 63, "markWord"), (128, 65, 111, "markVectorWord")] {
         let block = try markedBlock(output, width: width)
         let cases = try captures("^        case ([0-9]+):$", in: block).map { try integer($0[0]) }
         try require(cases == Array(stride(from: lower, through: upper, by: 2)), "Missing or extra odd cases at width \(width)")
@@ -63,16 +63,16 @@ func checkSchedules(_ output: String) throws -> [String: Int] {
                 throw CheckFailure(message: "Unterminated generated case \(factor)")
             }
             let body = String(block[start..<finish])
-            let rows = try captures("^                \(helper)\\(words, word(?: \\+ ([0-9]+))?, first: ([0-9]+), step: ([0-9]+)\\)$", in: body)
+            let rows = try captures("^                \(helper)\\(group, ([0-9]+), first: ([0-9]+), step: ([0-9]+)\\)$", in: body)
             try require(rows.count == factor, "Wrong chunk count for factor \(factor)")
             try require(body.split(separator: "\n").filter { $0.contains("mark") }.count == rows.count,
                         "Unparsed marking call at factor \(factor)")
-            try require(body.hasPrefix("            while word + \(factor) <= fullWords {\n") &&
-                        body.hasSuffix("                word += \(factor)\n            }\n"),
+            try require(body.hasPrefix("            while offset != sweep.stop {\n                let group = bytes + offset\n") &&
+                        body.hasSuffix("                offset &+= sweep.stride\n            }\n"),
                         "Unexpected chunk loop at factor \(factor)")
             var positions: [Int] = []
             for (chunk, row) in rows.enumerated() {
-                let index = try integer(row[0].isEmpty ? "0" : row[0])
+                let index = try integer(row[0])
                 let first = try integer(row[1]), step = try integer(row[2])
                 try require(index == chunk && step == factor && first >= 0 && first < factor,
                             "Invalid emitted call at factor \(factor), chunk \(chunk)")
@@ -171,9 +171,9 @@ final class GeneratorChecks {
         let swapped = try replacingOnce(try replacingOnce(template, insert64, "REVERSE-INSERT\n"), insert128, insert64)
             .replacingOccurrences(of: "REVERSE-INSERT\n", with: insert128)
         let swappedDispatch = try replacingOnce(
-            try replacingOnce(template, "markWordDenseMultiples(of: p)", "SWAPPED-DISPATCH"),
-            "markVectorDenseMultiples(of: p)", "markWordDenseMultiples(of: p)")
-            .replacingOccurrences(of: "SWAPPED-DISPATCH", with: "markVectorDenseMultiples(of: p)")
+            try replacingOnce(template, "markWordDenseMultiples(of: p,", "SWAPPED-DISPATCH"),
+            "markVectorDenseMultiples(of: p,", "markWordDenseMultiples(of: p,")
+            .replacingOccurrences(of: "SWAPPED-DISPATCH", with: "markVectorDenseMultiples(of: p,")
         let badTemplates = [
             ("missing-insertion", try replacingOnce(template, insert64, "")),
             ("duplicate-insertion", try replacingOnce(template, insert128, insert128 + insert128)),

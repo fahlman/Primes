@@ -25,16 +25,16 @@ struct DenseSwitch {
         var lines = [beginMarker, "        switch p {"]
         for factor in stride(from: firstFactor, through: lastFactor, by: 2) {
             lines.append("        case \(factor):")
-            lines.append("            while word + \(factor) <= fullWords {")
+            lines.append("            while offset != sweep.stop {")
+            lines.append("                let group = bytes + offset")
             for chunk in 0..<factor {
                 // A group begins at an aligned multiple. In chunk j the first
                 // multiple has bit offset (-width*j) mod factor; the helper
                 // then marks individual multiples by adding factor.
                 let first = (factor - (width * chunk) % factor) % factor
-                let index = chunk == 0 ? "word" : "word + \(chunk)"
-                lines.append("                \(helper)(words, \(index), first: \(first), step: \(factor))")
+                lines.append("                \(helper)(group, \(chunk), first: \(first), step: \(factor))")
             }
-            lines.append("                word += \(factor)")
+            lines.append("                offset &+= sweep.stride")
             lines.append("            }")
         }
         lines.append("        default:")
@@ -60,9 +60,9 @@ struct DenseSwitch {
 }
 
 // Runtime dispatch must cover exactly these odd ranges after testing each factor.
-// Factor 3 keeps its byte handler; factors above 111 keep the sparse loop.
+// Factors above 111 keep the sparse loop.
 let switches = [
-    DenseSwitch(width: 64, firstFactor: 5, lastFactor: 63,
+    DenseSwitch(width: 64, firstFactor: 3, lastFactor: 63,
                 helper: "markWord", diagnostic: "Word-dense"),
     DenseSwitch(width: 128, firstFactor: 65, lastFactor: 111,
                 helper: "markVectorWord", diagnostic: "Vector-dense"),
@@ -89,13 +89,13 @@ func render(_ template: String) throws -> String {
     // This is an intentionally narrow source-shape contract, not a Swift parser.
     // A changed dispatch or storage mechanism needs an explicit generator review.
     guard switches.count == 2,
-          switches[0].width == 64, switches[0].firstFactor == 5,
+          switches[0].width == 64, switches[0].firstFactor == 3,
           switches[0].helper == "markWord",
           switches[1].width == 128, switches[1].helper == "markVectorWord",
           switches[1].firstFactor == switches[0].lastFactor + 2,
           switches.allSatisfy({ $0.firstFactor & 1 == 1 && $0.lastFactor & 1 == 1 &&
               $0.firstFactor <= $0.lastFactor && $0.lastFactor < $0.width }) else {
-        throw fail("Dense metadata must describe consecutive odd ranges after factor 3, within the supported helper widths")
+        throw fail("Dense metadata must describe consecutive odd ranges from factor 3, within the supported helper widths")
     }
     guard !template.contains("// BEGIN GENERATED DENSE"),
           !template.contains("// END GENERATED DENSE") else {
@@ -112,22 +112,17 @@ func render(_ template: String) throws -> String {
     let dispatch = """
             while p <= limit / p {
                 let candidate = (p - 3) / 2
-                if bytes[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {
+                if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {
+                    // Mark every multiple of p before looking for the next factor. The
+                    // sieve is larger than most L1 data caches, so every second factor
+                    // is marked from the end down: it starts on the bytes the previous
+                    // factor marked last, which are still in the cache.
                     if p < {{WORD_DISPATCH_UPPER_BOUND}} {
-                        if p == 3 {
-                            markDenseMultiples(of: p)
-                        } else {
-                            markWordDenseMultiples(of: p)
-                        }
-                        p += 2
-                        continue
-                    }
+                        markWordDenseMultiples(of: p, descending: descending)
+                    } else if p < {{VECTOR_DISPATCH_UPPER_BOUND}} {
+                        markVectorDenseMultiples(of: p, descending: descending)
+                    } else {
 
-                    if p < {{VECTOR_DISPATCH_UPPER_BOUND}} {
-                        markVectorDenseMultiples(of: p)
-                        p += 2
-                        continue
-                    }
     """
     try requireOnce(dispatch, in: template, label: "runtime-tested dense dispatch")
     for block in switches {

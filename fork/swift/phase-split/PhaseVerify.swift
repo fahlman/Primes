@@ -1,5 +1,5 @@
 // Check every valid odd flag against an independent Boolean sieve stopped at the
-// same factor. Also compare copied/full buffers over every valid flag.
+// same factor. Also compare copied/full buffers byte-for-byte, including padding.
 import Foundation
 
 func reference(limit: Int, throughFactor cap: Int) -> [Bool] {
@@ -82,13 +82,7 @@ struct PhaseVerify {
                     if byteCount > 0 {
                         production.withStorage { expected in
                             sieve.withStorage { actual in
-                                // The mask marks padding that the copy's small factors leave
-                                // clear, so compare the last byte's valid flags only.
-                                let last = byteCount - 1
-                                let valid = UInt8.max >> UInt8(byteCount * 8 - oddCount)
-                                precondition(memcmp(expected!, actual!, last) == 0
-                                             && expected!.load(fromByteOffset: last, as: UInt8.self) & valid
-                                                == actual!.load(fromByteOffset: last, as: UInt8.self) & valid,
+                                precondition(memcmp(expected!, actual!, byteCount) == 0,
                                              "Full copy mismatch at limit \(limit)")
                             }
                         }
@@ -104,6 +98,6 @@ struct PhaseVerify {
                 }
             }
         }
-        print("Passed \(checks) partial/full flag checks over \(limits.count) limits; allocation zeroing; full-buffer equality over every valid flag; 78,498 primes at 1,000,000.")
+        print("Passed \(checks) partial/full flag checks over \(limits.count) limits; allocation zeroing; full raw-buffer equality; 78,498 primes at 1,000,000.")
     }
 }
