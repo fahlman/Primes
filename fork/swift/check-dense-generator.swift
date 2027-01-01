@@ -274,6 +274,7 @@ final class GeneratorChecks {
             ("missing-insertion", try replacingOnce(template, insert64, "")),
             ("duplicate-insertion", try replacingOnce(template, insert128, insert128 + insert128)),
             ("reversed-insertions", swapped),
+            ("square-step-shape", try replacingOnce(template, "square += 2 * p + 2", "square += 2 * p + 4")),
             ("missing-start-insertion", try replacingOnce(template, "        // INSERT GENERATED START 128\n", "")),
             ("missing-start-token", try replacingOnce(template, "{{START_UPPER_BOUND}}", "112")),
             ("missing-tail-insertion", try replacingOnce(template, "        // INSERT GENERATED TAIL 256\n", "")),

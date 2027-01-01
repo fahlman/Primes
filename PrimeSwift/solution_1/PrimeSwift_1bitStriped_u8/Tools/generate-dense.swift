@@ -205,7 +205,7 @@ func render(_ template: String) throws -> String {
     try requireOrder(blocks.map { template.range(of: $0.insertion)! },
                      "Template insertions must follow the order of the metadata")
     let dispatch = """
-            while p <= limit / p {
+            while square < oddCount {
                 let candidate = (p - 3) / 2
                 if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {
                     // Mark every multiple of p before looking for the next factor. The
@@ -213,18 +213,29 @@ func render(_ template: String) throws -> String {
                     // is marked from the end down: it starts on the bytes the previous
                     // factor marked last, which are still in the cache.
                     if p < {{WIDE_DISPATCH_UPPER_BOUND}} {
-                        markDenseMultiples(of: p, chunkBits: 256, descending: descending) { markWideGroups(of: p, $0) }
+                        markDenseMultiples(of: p, from: square, chunkBits: 256, descending: descending) { markWideGroups(of: p, $0) }
                     } else if p < {{WORD_DISPATCH_UPPER_BOUND}} {
-                        markDenseMultiples(of: p, chunkBits: 64, descending: descending) { markWordGroups(of: p, $0) }
+                        markDenseMultiples(of: p, from: square, chunkBits: 64, descending: descending) { markWordGroups(of: p, $0) }
                     } else if p < {{VECTOR_DISPATCH_UPPER_BOUND}} {
-                        markDenseMultiples(of: p, chunkBits: 128, descending: descending) { markVectorGroups(of: p, $0) }
+                        markDenseMultiples(of: p, from: square, chunkBits: 128, descending: descending) { markVectorGroups(of: p, $0) }
                     } else {
-                        markSparseMultiples(of: p, descending: descending)
+                        markSparseMultiples(of: p, from: square, descending: descending)
     """
     try requireOnce(dispatch, in: template, label: "runtime-tested dispatch")
+    // The bit of p² moves on with p, for every odd p.
+    let advance = """
+                    descending.toggle()
+                }
+                square += 2 * p + 2
+                p += 2
+            }
+    """
+    try requireOnce("        var p = 3\n", in: template, label: "first factor")
+    try requireOnce("        var square = 3\n", in: template, label: "first square")
+    try requireOnce(advance, in: template, label: "step to the next factor")
     let spacedDispatch = """
             if p < {{SPACED_DISPATCH_UPPER_BOUND}} {
-                markDenseMultiples(of: p, chunkBits: 64, descending: descending) { markSpacedGroups(of: p, $0) }
+                markDenseMultiples(of: p, from: square, chunkBits: 64, descending: descending) { markSpacedGroups(of: p, $0) }
                 return
     """
     try requireOnce(spacedDispatch, in: template, label: "arm64 spaced dispatch")

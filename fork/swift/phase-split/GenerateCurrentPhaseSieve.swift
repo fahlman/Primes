@@ -25,7 +25,7 @@ struct GenerateCurrentPhaseSieve {
         let substitutions = [
             ("final class PrimeSieve {", "final class CurrentPhaseSieve {"),
             ("    func runSieve() {", "    func runSieve(throughFactor cap: Int = .max) {"),
-            ("        while p <= limit / p {", "        while p <= limit / p && p <= cap {"),
+            ("        while square < oddCount {", "        while square < oddCount && p <= cap {"),
         ]
         var derived = source
         for (original, replacement) in substitutions {
