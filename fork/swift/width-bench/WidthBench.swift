@@ -21,10 +21,11 @@ func bits(_ first: Int, _ p: Int) -> UInt64 {
     return value
 }
 
+/// One multiple, in its own word.
 @inline(__always)
-func mark64(_ group: Raw, _ chunk: Int, _ a: Int, _ p: Int) {
-    let value = group.loadUnaligned(fromByteOffset: chunk &* 8, as: UInt64.self)
-    group.storeBytes(of: value | bits(a, p), toByteOffset: chunk &* 8, as: UInt64.self)
+func mark64(_ group: Raw, _ word: Int, _ bit: Int) {
+    let value = group.loadUnaligned(fromByteOffset: word &* 8, as: UInt64.self)
+    group.storeBytes(of: value | 1 &<< UInt64(truncatingIfNeeded: bit), toByteOffset: word &* 8, as: UInt64.self)
 }
 
 @inline(__always)
@@ -33,28 +34,7 @@ func mark128(_ group: Raw, _ chunk: Int, _ a: Int, _ b: Int, _ p: Int) {
     group.storeBytes(of: value | SIMD2(bits(a, p), bits(b, p)), toByteOffset: chunk &* 16, as: SIMD2<UInt64>.self)
 }
 
-/// One vector, whose lanes are marked in place.
-@inline(__always)
-func mark256(_ group: Raw, _ chunk: Int, _ a: Int, _ b: Int, _ c: Int, _ d: Int, _ p: Int) {
-    var value = group.loadUnaligned(fromByteOffset: chunk &* 32, as: SIMD4<UInt64>.self)
-    value[0] |= bits(a, p)
-    value[1] |= bits(b, p)
-    value[2] |= bits(c, p)
-    value[3] |= bits(d, p)
-    group.storeBytes(of: value, toByteOffset: chunk &* 32, as: SIMD4<UInt64>.self)
-}
-
-/// Four words, which the compiler may join into a vector.
-@inline(__always)
-func mark4064(_ group: Raw, _ chunk: Int, _ a: Int, _ b: Int, _ c: Int, _ d: Int, _ p: Int) {
-    mark64(group, chunk &* 4, a, p)
-    mark64(group, chunk &* 4 &+ 1, b, p)
-    mark64(group, chunk &* 4 &+ 2, c, p)
-    mark64(group, chunk &* 4 &+ 3, d, p)
-}
-
-func wide(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, style: Int) {
-    let width = style == 4064 ? 256 : style
+func wide(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, width: Int) {
     let end = sieve.oddCount
     var bit = (p * p - 3) / 2
     while bit < end && bit & (width - 1) != 0 {
@@ -66,11 +46,7 @@ func wide(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, style: Int) {
     let tail = bit + groups * width * p
     if descending { sieve.markSingles(of: p, from: tail, to: end) }
     let bytes = Raw(sieve.storage)
-    switch style {
-    case 128: wide128(bytes, sweep, p)
-    case 256: wide256(bytes, sweep, p)
-    default: wide4064(bytes, sweep, p)
-    }
+    if width == 128 { wide128(bytes, sweep, p) } else { wide64(bytes, sweep, p) }
     if !descending { sieve.markSingles(of: p, from: tail, to: end) }
 }
 
@@ -80,124 +56,88 @@ func today(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool) {
     else { sieve.markSparseMultiples(of: p, descending: descending) }
 }
 
-typealias SparseGroup = (UnsafeMutablePointer<UInt8>, Int, Offsets, Masks) -> Void
-typealias Offsets = (Int, Int, Int, Int, Int, Int, Int)
-typealias Masks = (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8)
+/// How the single-mark loop through 64-bit words is written.
+enum Shape { case chained, falling, falling8, separate }
 
-/// The sieve's own sparse loop, with each group of eight marks left to `up` or `down`.
+/// Single marks through 64-bit words: each multiple sets its own bit in its own word.
 @inline(__always)
-func sparse(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, up: SparseGroup, down: SparseGroup) {
-    switch p & 7 {
-    case 1: sparse(sieve, p, descending, (0x80, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40), up, down)
-    case 3: sparse(sieve, p, descending, (0x08, 0x40, 0x02, 0x10, 0x80, 0x04, 0x20, 0x01), up, down)
-    case 5: sparse(sieve, p, descending, (0x08, 0x01, 0x20, 0x04, 0x80, 0x10, 0x02, 0x40), up, down)
-    default: sparse(sieve, p, descending, (0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01), up, down)
-    }
-}
-
-@inline(__always)
-func sparse(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, _ m: Masks, _ up: SparseGroup, _ down: SparseGroup) {
+func words(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, _ shape: Shape) {
+    let words = UnsafeMutableRawPointer(sieve.storage).assumingMemoryBound(to: UInt64.self)
+    let end = sieve.byteCount >> 3 << 6
     let first = (p * p - 3) / 2
-    let bit = first & 7
-    let r = ((bit + p) >> 3, (bit + 2 * p) >> 3, (bit + 3 * p) >> 3, (bit + 4 * p) >> 3,
-             (bit + 5 * p) >> 3, (bit + 6 * p) >> 3, (bit + 7 * p) >> 3)
-    let room = sieve.byteCount - r.6 - (first >> 3)
-    let groups = room > 0 ? (room + p - 1) / p : 0
-    let tail = first + groups * 8 * p
-    var byte = first >> 3
-    if descending {
-        sieve.markSingles(of: p, from: tail, to: sieve.byteCount << 3)
-        let stop = byte - p
-        byte = stop + groups * p
-        while byte != stop { down(sieve.storage, byte, r, m); byte &-= p }
-    } else {
-        let stop = byte + groups * p
-        while byte != stop { up(sieve.storage, byte, r, m); byte &+= p }
-        sieve.markSingles(of: p, from: tail, to: sieve.byteCount << 3)
-    }
-}
-
-@inline(__always)
-func rising(_ bytes: UnsafeMutablePointer<UInt8>, _ byte: Int, _ r: Offsets, _ m: Masks) {
-    bytes[byte] |= m.0
-    bytes[byte &+ r.0] |= m.1
-    bytes[byte &+ r.1] |= m.2
-    bytes[byte &+ r.2] |= m.3
-    bytes[byte &+ r.3] |= m.4
-    bytes[byte &+ r.4] |= m.5
-    bytes[byte &+ r.5] |= m.6
-    bytes[byte &+ r.6] |= m.7
-}
-
-/// The same marks from the last to the first, so a downward sweep never turns back.
-@inline(__always)
-func falling(_ bytes: UnsafeMutablePointer<UInt8>, _ byte: Int, _ r: Offsets, _ m: Masks) {
-    bytes[byte &+ r.6] |= m.7
-    bytes[byte &+ r.5] |= m.6
-    bytes[byte &+ r.4] |= m.5
-    bytes[byte &+ r.3] |= m.4
-    bytes[byte &+ r.2] |= m.3
-    bytes[byte &+ r.1] |= m.2
-    bytes[byte &+ r.0] |= m.1
-    bytes[byte] |= m.0
-}
-
-/// The same marks with all eight bytes read before any is written. They are distinct.
-@inline(__always)
-func readFirst(_ bytes: UnsafeMutablePointer<UInt8>, _ byte: Int, _ r: Offsets, _ m: Masks) {
-    let b0 = bytes[byte], b1 = bytes[byte &+ r.0], b2 = bytes[byte &+ r.1], b3 = bytes[byte &+ r.2]
-    let b4 = bytes[byte &+ r.3], b5 = bytes[byte &+ r.4], b6 = bytes[byte &+ r.5], b7 = bytes[byte &+ r.6]
-    bytes[byte] = b0 | m.0
-    bytes[byte &+ r.0] = b1 | m.1
-    bytes[byte &+ r.1] = b2 | m.2
-    bytes[byte &+ r.2] = b3 | m.3
-    bytes[byte &+ r.3] = b4 | m.4
-    bytes[byte &+ r.4] = b5 | m.5
-    bytes[byte &+ r.5] = b6 | m.6
-    bytes[byte &+ r.6] = b7 | m.7
-}
-
-/// Single marks through whole words: each multiple sets its own bit in its own word.
-@inline(__always)
-func words<Word: FixedWidthInteger>(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, _: Word.Type) {
-    let words = UnsafeMutableRawPointer(sieve.storage).assumingMemoryBound(to: Word.self)
-    let width = Word.bitWidth
-    let shift = width.trailingZeroBitCount
-    let end = sieve.byteCount * 8 / width * width
-    let first = (p * p - 3) / 2
-    let groups = first < end ? ((end - first + p - 1) / p) / 4 : 0
-    let tail = first + groups * 4 * p
+    let count = shape == .falling8 ? 8 : 4
+    let groups = first < end ? ((end - first + p - 1) / p) / count : 0
+    let length = count * p
+    let tail = first + groups * length
     @inline(__always) func mark(_ bit: Int) {
-        words[bit >> shift] |= 1 &<< Word(truncatingIfNeeded: bit)
+        words[bit >> 6] |= 1 &<< UInt64(truncatingIfNeeded: bit)
     }
-    if descending {
-        sieve.markSingles(of: p, from: tail, to: sieve.byteCount << 3)
-        let stop = first - 4 * p
-        var bit = tail - 4 * p
+    if descending { sieve.markSingles(of: p, from: tail, to: sieve.byteCount << 3) }
+    var bit = descending ? tail - length : first
+    let stop = descending ? first - length : tail
+    let step = descending ? -length : length
+    switch shape {
+    case .chained:
+        // The previous run's two loops.
+        if descending {
+            while bit != stop {
+                mark(bit &+ 3 &* p)
+                mark(bit &+ 2 &* p)
+                mark(bit &+ p)
+                mark(bit)
+                bit &-= 4 &* p
+            }
+        } else {
+            while bit != stop {
+                mark(bit)
+                mark(bit &+ p)
+                mark(bit &+ 2 &* p)
+                mark(bit &+ 3 &* p)
+                bit &+= 4 &* p
+            }
+        }
+    case .falling:
+        // One loop for both directions, each group marked from its last multiple.
         while bit != stop {
             mark(bit &+ 3 &* p)
             mark(bit &+ 2 &* p)
             mark(bit &+ p)
             mark(bit)
-            bit &-= 4 &* p
+            bit &+= step
         }
-    } else {
-        var bit = first
-        while bit != tail {
-            mark(bit)
-            mark(bit &+ p)
-            mark(bit &+ 2 &* p)
+    case .falling8:
+        while bit != stop {
+            mark(bit &+ 7 &* p)
+            mark(bit &+ 6 &* p)
+            mark(bit &+ 5 &* p)
+            mark(bit &+ 4 &* p)
             mark(bit &+ 3 &* p)
-            bit &+= 4 &* p
+            mark(bit &+ 2 &* p)
+            mark(bit &+ p)
+            mark(bit)
+            bit &+= step
         }
-        sieve.markSingles(of: p, from: tail, to: sieve.byteCount << 3)
+    case .separate:
+        // Each of the four marks keeps its own position.
+        var second = bit &+ p, third = bit &+ 2 &* p, fourth = bit &+ 3 &* p
+        while bit != stop {
+            mark(bit)
+            mark(second)
+            mark(third)
+            mark(fourth)
+            bit &+= step
+            second &+= step
+            third &+= step
+            fourth &+= step
+        }
     }
+    if !descending { sieve.markSingles(of: p, from: tail, to: sieve.byteCount << 3) }
 }
 
-@inline(never) func sparseFalling(_ s: PrimeSieve, _ p: Int, _ d: Bool) { sparse(s, p, d, up: rising, down: falling) }
-@inline(never) func sparseReadFirst(_ s: PrimeSieve, _ p: Int, _ d: Bool) { sparse(s, p, d, up: readFirst, down: readFirst) }
-@inline(never) func sparseWords64(_ s: PrimeSieve, _ p: Int, _ d: Bool) { words(s, p, d, UInt64.self) }
-@inline(never) func sparseWords32(_ s: PrimeSieve, _ p: Int, _ d: Bool) { words(s, p, d, UInt32.self) }
+@inline(never) func chained(_ s: PrimeSieve, _ p: Int, _ d: Bool) { words(s, p, d, .chained) }
+@inline(never) func falling(_ s: PrimeSieve, _ p: Int, _ d: Bool) { words(s, p, d, .falling) }
+@inline(never) func falling8(_ s: PrimeSieve, _ p: Int, _ d: Bool) { words(s, p, d, .falling8) }
+@inline(never) func separate(_ s: PrimeSieve, _ p: Int, _ d: Bool) { words(s, p, d, .separate) }
 
 /// One sieve and the way its factors are marked.
 struct Run {
@@ -214,12 +154,6 @@ func run(alignment: Int, _ mark: @escaping (PrimeSieve, Int, Bool) -> Void) -> R
     return Run(bytes: sieve.storage, owner: sieve) { mark(sieve, $0, $1) }
 }
 
-/// Today's way from `last` up, generated handlers below it.
-func widest(_ style: Int, below last: Int) -> (PrimeSieve, Int, Bool) -> Void {
-    { sieve, p, descending in
-        if p < last { wide(sieve, p, descending, style: style) } else { today(sieve, p, descending) }
-    }
-}
 
 /// Today's way up to 111, another sparse loop above it.
 func sparsely(_ mark: @escaping (PrimeSieve, Int, Bool) -> Void) -> (PrimeSieve, Int, Bool) -> Void {
@@ -253,13 +187,16 @@ struct WidthBench {
     static func main() {
         let ways: [(name: String, make: () -> Run)] = [
             ("today", { run(alignment: 16, today) }),
-            ("w128", { run(alignment: 16, widest(128, below: 256)) }),
-            ("w256", { run(alignment: 64, widest(256, below: 112)) }),
-            ("w4x64", { run(alignment: 64, widest(4064, below: 112)) }),
-            ("falling", { run(alignment: 16, sparsely(sparseFalling)) }),
-            ("readfirst", { run(alignment: 16, sparsely(sparseReadFirst)) }),
-            ("words64", { run(alignment: 16, sparsely(sparseWords64)) }),
-            ("words32", { run(alignment: 16, sparsely(sparseWords32)) }),
+            ("chained", { run(alignment: 16, sparsely(chained)) }),
+            ("falling", { run(alignment: 16, sparsely(falling)) }),
+            ("falling8", { run(alignment: 16, sparsely(falling8)) }),
+            ("separate", { run(alignment: 16, sparsely(separate)) }),
+            ("g64", { run(alignment: 16, sparsely { s, p, d in
+                if p < 256 { wide(s, p, d, width: 64) } else { falling(s, p, d) }
+            }) }),
+            ("g128", { run(alignment: 16, sparsely { s, p, d in
+                if p < 256 { wide(s, p, d, width: 128) } else { falling(s, p, d) }
+            }) }),
         ]
         let factors = (3...999).filter { n in n % 2 == 1 && !(3..<n).prefix { $0 * $0 <= n }.contains { n % $0 == 0 } }
         let byteCount = PrimeSieve.storageLayout(for: limit).byteCount
