@@ -230,13 +230,18 @@ final class PrimeSieve {
         let bitEnd = p < 64 ? oddCount : byteCount << 3
 
         // Odd p is coprime to the chunk size, so one of the first `chunkBits`
-        // multiples falls on a chunk boundary. Mark those before it individually.
+        // multiples falls on a chunk boundary. Mark those before it individually: in
+        // their chunks for factors up to 111, if all of those chunks are in the sieve.
         var bit = (p * p - 3) / 2
-        while bit < bitEnd && bit & (chunkBits - 1) != 0 {
-            storage[bit >> 3] |= UInt8(1) << (bit & 7)
-            bit += p
+        if bit + (chunkBits - 1) * p < bitEnd && p < {{START_UPPER_BOUND}} {
+            bit = chunkBits == 256 ? markWideStart(of: p) : chunkBits == 64 ? markWordStart(of: p) : markVectorStart(of: p)
+        } else {
+            while bit < bitEnd && bit & (chunkBits - 1) != 0 {
+                storage[bit >> 3] |= UInt8(1) << (bit & 7)
+                bit += p
+            }
+            guard bit < bitEnd else { return }
         }
-        guard bit < bitEnd else { return }
 
         // From a boundary, as many successive multiples as a chunk has bits span p
         // chunks, and the next multiple starts the next group of p chunks. Fewer than
@@ -245,10 +250,53 @@ final class PrimeSieve {
         let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: chunkBits / 8 * p, descending: descending)
         let tail = bit + groups * chunkBits * p
 
-        if descending { markSingles(of: p, from: tail, to: bitEnd) }
+        if descending { markTail() }
         markGroups(sweep)
-        if !descending { markSingles(of: p, from: tail, to: bitEnd) }
+        if !descending { markTail() }
+
+        /// Marks the multiples after the last group. For factors up to 31, the whole
+        /// chunks among them are marked as in a group, except on arm64, where that is
+        /// slower than single marks.
+        @inline(__always)
+        func markTail() {
+            #if arch(arm64)
+            markSingles(of: p, from: tail, to: bitEnd)
+            #else
+            guard chunkBits == 256 else { return markSingles(of: p, from: tail, to: bitEnd) }
+            let chunks = bitEnd / 256 - tail / 256
+            markWideTail(of: p, at: tail >> 3, chunks: chunks)
+            markSingles(of: p, from: tail + (256 * chunks + p - 1) / p * p, to: bitEnd)
+            #endif
+        }
     }
+
+    /// Marks the multiples of p from p² up to the first that falls on a 256-bit boundary,
+    /// each individually, in the chunks that hold them. Returns that boundary's bit.
+    private func markWideStart(of p: Int) -> Int {
+        let group = UnsafeMutableRawPointer(storage)
+        // INSERT GENERATED START 256
+    }
+
+    /// As markWideStart, up to a 64-bit boundary.
+    private func markWordStart(of p: Int) -> Int {
+        let group = UnsafeMutableRawPointer(storage)
+        // INSERT GENERATED START 64
+    }
+
+    /// As markWideStart, up to a 128-bit boundary.
+    private func markVectorStart(of p: Int) -> Int {
+        let group = UnsafeMutableRawPointer(storage)
+        // INSERT GENERATED START 128
+    }
+
+    #if !arch(arm64)
+    /// Marks the multiples of p in the first `chunks` chunks of a group, fewer than p,
+    /// from the last of those chunks down.
+    private func markWideTail(of p: Int, at offset: Int, chunks: Int) {
+        let group = UnsafeMutableRawPointer(storage) + offset
+        // INSERT GENERATED TAIL 256
+    }
+    #endif
 
     /// Each markWideWord call marks the multiples in one 256-bit chunk of the group
     /// individually and stores that chunk once. `first` holds the bit offset of the

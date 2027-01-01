@@ -79,20 +79,89 @@ func checkSchedules(_ output: String) throws -> [String: Int] {
             factors += 1; calls += count; marks += positions.count
         }
     }
-    return ["odd_factors": factors, "helper_calls": calls, "individual_marks": marks]
+    let starts = try checkStarts(output)
+    return ["odd_factors": factors, "helper_calls": calls, "individual_marks": marks,
+            "start_calls": starts.calls, "start_marks": starts.marks,
+            "tail_calls": try checkTails(output)]
 }
 
-/// Every chunk once, in order, with one first multiple for each lane.
-func densePositions(_ body: String, factor: Int, width: Int, helper: String) throws -> ([Int], Int) {
-    let rows = try captures("^                \(helper)\\(group, ([0-9]+), first: ([0-9, ]+), step: ([0-9]+)\\)$", in: body)
-    try require(rows.count == factor, "Wrong chunk count for factor \(factor)")
+/// Each tail lists its group's chunks but the last, from the highest down, and falls
+/// through to the first. Each chunk must be marked as in the whole group.
+func checkTails(_ output: String) throws -> Int {
+    let block = try markedBlock(output, "TAIL 256"), groups = try markedBlock(output, "DENSE 256")
+    let cases = try captures("^        case ([0-9]+):$", in: block).map { try integer($0[0]) }
+    try require(cases == Array(stride(from: 3, through: 31, by: 2)), "Missing or extra odd cases in TAIL 256")
+    var calls = 0
+    for factor in cases {
+        let start = block.range(of: "        case \(factor):\n            switch chunks {\n")!.upperBound
+        guard let finish = block.range(of: "            default: break\n            }\n", range: start..<block.endIndex) else {
+            throw CheckFailure(message: "Unterminated generated tail \(factor)")
+        }
+        let group = groups.range(of: "        case \(factor):\n")!.upperBound
+        let whole = try captures("^                (markWideWord\\(.*\\))$", in: String(groups[group...])).prefix(factor - 1).map { $0[0] }
+        let expected = whole.enumerated().reversed().map { chunk, call in
+            "            case \(chunk + 1): \(call)\(chunk > 0 ? "; fallthrough" : "")\n"
+        }.joined()
+        try require(whole.count == factor - 1 && String(block[start..<finish.lowerBound]) == expected,
+                    "Tail \(factor) differs from its group's chunks")
+        calls += whole.count
+    }
+    return calls
+}
+
+/// Each start marks its factor's multiples from the square up to the first on a chunk
+/// boundary, in every chunk between them, and returns that boundary.
+func checkStarts(_ output: String) throws -> (calls: Int, marks: Int) {
+    var calls = 0, marks = 0
+    for (width, lower, upper, helper) in [
+        (256, 3, 31, "markWideWord"), (64, 33, 63, "markWord"), (128, 65, 111, "markVectorWord"),
+    ] {
+        let block = try markedBlock(output, "START \(width)")
+        let cases = try captures("^        case ([0-9]+):$", in: block).map { try integer($0[0]) }
+        try require(cases == Array(stride(from: lower, through: upper, by: 2)), "Missing or extra odd cases in START \(width)")
+        for factor in cases {
+            let start = block.range(of: "        case \(factor):\n")!.upperBound
+            let rest = block[start...]
+            guard let finish = rest.range(of: "        case ")?.lowerBound ?? rest.range(of: "        default:")?.lowerBound else {
+                throw CheckFailure(message: "Unterminated generated start \(factor)")
+            }
+            let body = String(block[start..<finish])
+            let returned = try captures("^            return ([0-9]+)$", in: body).map { try integer($0[0]) }
+            try require(returned.count == 1 && body.hasSuffix("            return \(returned[0])\n"),
+                        "Expected one final return at start \(factor)")
+            let square = (factor * factor - 3) / 2, boundary = returned[0]
+            try require(boundary > square && boundary % width == 0 && (boundary - square) % factor == 0,
+                        "Start \(factor) does not end on a multiple at a chunk boundary")
+            let (positions, count) = try densePositions(body, factor: factor, width: width, helper: helper,
+                                                        chunks: square / width..<boundary / width, start: square)
+            try require(body.components(separatedBy: "\n").count == count + 2, "Unparsed line at start \(factor)")
+            try require(positions == Array(stride(from: square, to: boundary, by: factor)) &&
+                        positions.allSatisfy { $0 % width != 0 },
+                        "Missing, duplicate or misplaced first marks for factor \(factor)")
+            calls += count; marks += positions.count
+        }
+    }
+    return (calls, marks)
+}
+
+/// Every chunk once, in order, with one first multiple for each lane. Without `chunks`,
+/// the chunks are those of one group; otherwise those of a start, from bit `start`.
+func densePositions(_ body: String, factor: Int, width: Int, helper: String,
+                    chunks: Range<Int>? = nil, start: Int = 0) throws -> ([Int], Int) {
+    let indent = chunks == nil ? "                " : "            "
+    let rows = try captures("^\(indent)\(helper)\\(group, ([0-9]+), first: ([0-9, ]+), step: ([0-9]+)\\)$", in: body)
+    let chunks = chunks ?? 0..<factor
+    try require(rows.count == chunks.count, "Wrong chunk count for factor \(factor)")
     let lanes = width == 256 ? 4 : 1
     var positions: [Int] = []
-    for (chunk, row) in rows.enumerated() {
+    for (chunk, row) in zip(chunks, rows) {
         let index = try integer(row[0]), step = try integer(row[2])
         let firsts = try row[1].components(separatedBy: ", ").map(integer)
+        // Only the lanes at or before `start` may begin more than a factor away.
         try require(index == chunk && step == factor && firsts.count == lanes &&
-                    firsts.allSatisfy { $0 >= 0 && $0 < factor },
+                    firsts.enumerated().allSatisfy { lane, first in
+                        first >= 0 && first < factor + max(0, start - width * chunk - width / lanes * lane)
+                    },
                     "Invalid emitted call at factor \(factor), chunk \(chunk)")
         for (lane, first) in firsts.enumerated() {
             var bit = first
@@ -181,7 +250,7 @@ final class GeneratorChecks {
         }
         // This is a file/CLI check, so current source identity is the expected
         // render. Separate admission checks prove identity to the adopted commit.
-        let expectedBlocks = try ["DENSE 256", "DENSE 64", "DENSE 128", "SPACED 64"]
+        let expectedBlocks = try ["START 256", "START 64", "START 128", "TAIL 256", "DENSE 256", "DENSE 64", "DENSE 128", "SPACED 64"]
             .map { try markedBlock(source, $0) }.joined()
         let goodTemplate = try fixture(template, "template with spaces.swift.in")
         let begin64 = "        // BEGIN GENERATED DENSE 64\n", end64 = "        // END GENERATED DENSE 64\n"
@@ -205,6 +274,11 @@ final class GeneratorChecks {
             ("missing-insertion", try replacingOnce(template, insert64, "")),
             ("duplicate-insertion", try replacingOnce(template, insert128, insert128 + insert128)),
             ("reversed-insertions", swapped),
+            ("missing-start-insertion", try replacingOnce(template, "        // INSERT GENERATED START 128\n", "")),
+            ("missing-start-token", try replacingOnce(template, "{{START_UPPER_BOUND}}", "112")),
+            ("missing-tail-insertion", try replacingOnce(template, "        // INSERT GENERATED TAIL 256\n", "")),
+            ("tail-shape", try replacingOnce(template, "let chunks = bitEnd / 256 - tail / 256", "let chunks = bitEnd / 256 - tail / 128")),
+            ("start-fit-shape", try replacingOnce(template, "bit + (chunkBits - 1) * p < bitEnd", "bit + (chunkBits - 2) * p < bitEnd")),
             ("missing-dispatch-token", try replacingOnce(template, "{{WORD_DISPATCH_UPPER_BOUND}}", "64")),
             ("duplicate-dispatch-token", template + "// {{VECTOR_DISPATCH_UPPER_BOUND}}\n"),
             ("unknown-token", template + "// {{UNSUPPORTED_GENERATOR_TOKEN}}\n"),
@@ -236,11 +310,19 @@ final class GeneratorChecks {
             _ = try invoke(tool, ["--write", good.path, "--template", goodTemplate.path], name: "template-after-path")
             try require(try Data(contentsOf: good) == original, "Writing a correct fixture changed its bytes")
             for (name, corrupted) in [
-                ("corrupt-wide", try replacingOnce(source, "first: 0, 2, 1, 0, step: 3)", "first: 0, 2, 1, 1, step: 3)")),
+                ("corrupt-wide", try replacingOnce(source, "                markWideWord(group, 0, first: 0, 2, 1, 0, step: 3)",
+                                                   "                markWideWord(group, 0, first: 0, 2, 1, 1, step: 3)")),
                 ("corrupt-word", try replacingOnce(source, "first: 1, step: 33)", "first: 2, step: 33)")),
                 ("corrupt-spaced", try replacingOnce(source, "(group, 1, 49)", "(group, 1, 48)")),
                 ("corrupt-vector", try replacingOnce(source, "first: 2, step: 65)", "first: 3, step: 65)")),
                 ("corrupt-both-blocks", corruptBoth),
+                ("corrupt-start", try replacingOnce(source, "first: 11, 2, 3, 4, step: 5)", "first: 6, 2, 3, 4, step: 5)")),
+                ("start-boundary", try replacingOnce(source, "first: 11, 2, 3, 4, step: 5)\n            return 256\n",
+                                                     "first: 11, 2, 3, 4, step: 5)\n            return 261\n")),
+                ("corrupt-tail", try replacingOnce(source, "            case 1: markWideWord(group, 0, first: 0, 1, 2, 3, step: 5)",
+                                                   "            case 1: markWideWord(group, 0, first: 0, 1, 2, 4, step: 5)")),
+                ("tail-fallthrough", try replacingOnce(source, "first: 2, 1, 0, 2, step: 3); fallthrough", "first: 2, 1, 0, 2, step: 3)")),
+                ("start-cutoff", try replacingOnce(source, "&& p < 112 {", "&& p < 114 {")),
                 ("corrupt-handwritten", try replacingOnce(source, "private let limit: Int", "private let limit: Int // disposable corruption")),
                 ("word-dispatch-cutoff", try replacingOnce(source, "if p < 64 {", "if p < 62 {")),
                 ("vector-dispatch-cutoff", try replacingOnce(source, "if p < 112 {", "if p < 114 {")),
