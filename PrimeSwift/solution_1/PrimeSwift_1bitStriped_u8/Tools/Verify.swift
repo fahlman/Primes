@@ -1,7 +1,8 @@
 // Correctness checks for PrimeSieve against one independent Boolean sieve: complete
 // prime lists at every limit from -2 through 30,000, at the alignment, group and
 // tail boundaries of every dense and sparse handler, at 500 seeded random limits and
-// every limit within 3 of a prime square up to 2,000,000, and at one million (78,498
+// every limit within 3 of a prime square up to 2,000,000, every limit within
+// 1,000 of one million, and at one million (78,498
 // primes) and ten million (664,579), plus the storage layout cases. Run from the
 // package directory, with AddressSanitizer and with the benchmark's flags:
 //
@@ -145,12 +146,16 @@ struct Verify {
             }
         }
 
+        // Every limit within 1,000 of the benchmark's, where sweeps in both directions
+        // outgrow an L1 data cache.
+        for limit in 999_000...1_001_000 { check(limit) }
+
         // Seeded random limits, and the large limits with their known counts.
         var rng = SplitMix64(state: 0x5EED)
         for _ in 0..<500 { check(2_049 + Int(rng.next() % UInt64(boundaryLimit - 2_049))) }
         for limit in [994_008, 994_009, 994_010, 1_000_000, 10_000_000] { check(limit, repeating: true) }
         precondition(expected(1_000_000).count == 78_498 && expected(10_000_000).count == 664_579)
 
-        print("Passed: \(checks) complete prime lists: every limit -2...30,000, \(vectorLimits.count) 128-bit alignment/group/tail limits, \(groupLimits.count) sparse group and cleanup limits, \(squareLimits) limits within 3 of every prime square up to 2,000,000, 500 random limits up to 2,000,000, and the large limits including 1M (78,498 primes) and 10M (664,579).")
+        print("Passed: \(checks) complete prime lists: every limit -2...30,000, \(vectorLimits.count) 128-bit alignment/group/tail limits, \(groupLimits.count) sparse group and cleanup limits, \(squareLimits) limits within 3 of every prime square up to 2,000,000, 500 random limits up to 2,000,000, every limit within 1,000 of 1,000,000, and the large limits including 1M (78,498 primes) and 10M (664,579).")
     }
 }
