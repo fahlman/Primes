@@ -1,10 +1,35 @@
-// Render PrimeSieve.swift from PrimeSieve.swift.in and its four explicit switches. Every odd factor
+// Render PrimeSieve.swift from PrimeSieve.swift.in and its explicit switches. Every odd factor
 // in each range receives a case; this does not test primality or construct masks.
 // Run from the PrimeSwift_1bitStriped_u8 package directory:
 //   swift Tools/generate-dense.swift --check Sources/PrimeSieveSwift/PrimeSieve.swift
 //   swift Tools/generate-dense.swift --write Sources/PrimeSieveSwift/PrimeSieve.swift
 // With no arguments, print the marked switches to stdout (legacy interface).
 import Foundation
+
+/// Generated lines between two markers, which replace one insertion line of the template.
+struct GeneratedBlock {
+    let name: String
+    let lines: [String]
+
+    var beginMarker: String { "        // BEGIN GENERATED \(name)" }
+    var endMarker: String { "        // END GENERATED \(name)" }
+    var insertion: String { "        // INSERT GENERATED \(name)\n" }
+    var text: String { ([beginMarker] + lines + [endMarker]).joined(separator: "\n") + "\n" }
+
+    func markedRange(in source: String) throws -> Range<String.Index> {
+        let begin = beginMarker + "\n"
+        let end = endMarker + "\n"
+        guard source.components(separatedBy: begin).count == 2,
+              source.components(separatedBy: end).count == 2,
+              let start = source.range(of: begin),
+              let finish = source.range(of: end, range: start.upperBound..<source.endIndex) else {
+            throw NSError(domain: "GenerateDense", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Missing, duplicated, or reversed \(name) generated-block markers"
+            ])
+        }
+        return start.lowerBound..<finish.upperBound
+    }
+}
 
 struct DenseSwitch {
     /// `dense` marks every chunk of a group; `spaced` marks one multiple per call.
@@ -21,14 +46,12 @@ struct DenseSwitch {
     let contract: [String]
 
     var name: String { "\(kind.rawValue) \(width)" }
-    var beginMarker: String { "        // BEGIN GENERATED \(name)" }
-    var endMarker: String { "        // END GENERATED \(name)" }
     var label: String { "\(width)-bit \(firstFactor)...\(lastFactor)" }
-    var insertion: String { "        // INSERT GENERATED \(name)\n" }
     var boundToken: String { "{{\(token)_DISPATCH_UPPER_BOUND}}" }
 
-    func generated() -> String {
-        var lines = [beginMarker, "        switch p {"]
+    /// Every whole group of a factor's sweep.
+    var groups: GeneratedBlock {
+        var lines = ["        switch p {"]
         for factor in stride(from: firstFactor, through: lastFactor, by: 2) {
             lines.append("        case \(factor):")
             lines.append("            while offset != sweep.stop {")
@@ -40,21 +63,61 @@ struct DenseSwitch {
         lines.append("        default:")
         lines.append("            preconditionFailure(\"\(diagnostic) marking requires an odd factor from \(firstFactor) to \(lastFactor)\")")
         lines.append("        }")
-        lines.append(endMarker)
-        return lines.joined(separator: "\n") + "\n"
+        return GeneratedBlock(name: name, lines: lines)
     }
 
-    /// One call for each chunk. A group begins at an aligned multiple. At bit b of the
-    /// group the next multiple is (-b) mod factor bits on; the helper then marks
-    /// individual multiples by adding factor. 256-bit chunks give this for each lane.
-    private func denseMarks(_ factor: Int) -> [String] {
-        (0..<factor).map { chunk in
-            let lanes = width == 256 ? 4 : 1
-            let firsts = (0..<lanes).map { lane in
-                String((factor - (width * chunk + 64 * lane) % factor) % factor)
-            }
-            return "                \(helper)(group, \(chunk), first: \(firsts.joined(separator: ", ")), step: \(factor))"
+    /// The multiples of each factor from its square up to the first on a chunk boundary,
+    /// whose bit the case returns. Here the group is the sieve itself.
+    var start: GeneratedBlock {
+        var lines = ["        switch p {"]
+        for factor in stride(from: firstFactor, through: lastFactor, by: 2) {
+            let square = (factor * factor - 3) / 2
+            let boundary = stride(from: square, to: square + width * factor, by: factor).first { $0 % width == 0 }!
+            lines.append("        case \(factor):")
+            lines += (square / width..<boundary / width).map { "            " + chunkMarks(factor, $0, from: square) }
+            lines.append("            return \(boundary)")
         }
+        lines.append("        default:")
+        lines.append("            preconditionFailure(\"\(diagnostic) marking requires an odd factor from \(firstFactor) to \(lastFactor)\")")
+        lines.append("        }")
+        return GeneratedBlock(name: "START \(width)", lines: lines)
+    }
+
+    /// The first chunks of each factor's group, for the whole chunks left after its last
+    /// group. The switch enters at the last of them and falls through to the first.
+    var tail: GeneratedBlock {
+        var lines = ["        switch p {"]
+        for factor in stride(from: firstFactor, through: lastFactor, by: 2) {
+            lines.append("        case \(factor):")
+            lines.append("            switch chunks {")
+            lines += (1..<factor).reversed().map { count in
+                "            case \(count): " + chunkMarks(factor, count - 1, from: 0) + (count > 1 ? "; fallthrough" : "")
+            }
+            lines.append("            default: break")
+            lines.append("            }")
+        }
+        lines.append("        default:")
+        lines.append("            preconditionFailure(\"\(diagnostic) marking requires an odd factor from \(firstFactor) to \(lastFactor)\")")
+        lines.append("        }")
+        return GeneratedBlock(name: "TAIL \(width)", lines: lines)
+    }
+
+    /// One call for each chunk. A group begins at an aligned multiple.
+    private func denseMarks(_ factor: Int) -> [String] {
+        (0..<factor).map { "                " + chunkMarks(factor, $0, from: 0) }
+    }
+
+    /// The call that marks one chunk of a group, for the multiples from bit `start` on. It
+    /// gives the bit offset of the first multiple in, or after, the chunk; the helper then
+    /// marks individual multiples by adding factor. 256-bit chunks give it for each lane.
+    private func chunkMarks(_ factor: Int, _ chunk: Int, from start: Int) -> String {
+        let lanes = width == 256 ? 4 : 1
+        let firsts = (0..<lanes).map { lane in
+            let bit = width * chunk + 64 * lane
+            let skipped = bit > start ? (bit - start + factor - 1) / factor : 0
+            return String(start + skipped * factor - bit)
+        }
+        return "\(helper)(group, \(chunk), first: \(firsts.joined(separator: ", ")), step: \(factor))"
     }
 
     /// One call for each of a group's multiples, four to a line: its word and its bit.
@@ -64,20 +127,6 @@ struct DenseSwitch {
                 "\(helper)(group, \(index * factor / width), \(index * factor % width))"
             }.joined(separator: "; ")
         }
-    }
-
-    func markedRange(in source: String) throws -> Range<String.Index> {
-        let begin = beginMarker + "\n"
-        let end = endMarker + "\n"
-        guard source.components(separatedBy: begin).count == 2,
-              source.components(separatedBy: end).count == 2,
-              let start = source.range(of: begin),
-              let finish = source.range(of: end, range: start.upperBound..<source.endIndex) else {
-            throw NSError(domain: "GenerateDense", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: "Missing, duplicated, or reversed \(name) generated-block markers"
-            ])
-        }
-        return start.lowerBound..<finish.upperBound
     }
 }
 
@@ -106,6 +155,12 @@ let switches = [
                            "toByteOffset: word * 8, as: UInt64.self)"]),
 ]
 
+/// The switches whose chunks also mark a factor's first multiples.
+let starting = switches.filter { $0.kind == .dense }
+/// In the order of the source. Only the widest chunks mark tails: narrower ones gain too
+/// little for their extra code.
+let blocks = starting.map(\.start) + [switches[0].tail] + switches.map(\.groups)
+
 func fail(_ message: String) -> NSError {
     NSError(domain: "GenerateDense", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
 }
@@ -123,7 +178,7 @@ func requireOrder(_ ranges: [Range<String.Index>], _ message: String) throws {
 }
 
 func validateSourceMarkers(_ source: String) throws {
-    try requireOrder(try switches.map { try $0.markedRange(in: source) },
+    try requireOrder(try blocks.map { try $0.markedRange(in: source) },
                      "Generated blocks must be separate and in order")
 }
 
@@ -141,11 +196,13 @@ func render(_ template: String) throws -> String {
           !template.contains("// END GENERATED") else {
         throw fail("Template must contain insertion lines, not generated blocks")
     }
-    for block in switches {
+    for block in blocks {
         try requireOnce(block.insertion, in: template, label: "\(block.name) insertion line")
+    }
+    for block in switches {
         try requireOnce(block.boundToken, in: template, label: "\(block.name) dispatch token")
     }
-    try requireOrder(switches.map { template.range(of: $0.insertion)! },
+    try requireOrder(blocks.map { template.range(of: $0.insertion)! },
                      "Template insertions must follow the order of the metadata")
     let dispatch = """
             while p <= limit / p {
@@ -171,6 +228,21 @@ func render(_ template: String) throws -> String {
                 return
     """
     try requireOnce(spacedDispatch, in: template, label: "arm64 spaced dispatch")
+    // The last of a start's chunks ends before the (chunkBits - 1)th multiple after p².
+    let startDispatch = """
+            if bit + (chunkBits - 1) * p < bitEnd && p < {{START_UPPER_BOUND}} {
+                bit = chunkBits == 256 ? markWideStart(of: p) : chunkBits == 64 ? markWordStart(of: p) : markVectorStart(of: p)
+            } else {
+    """
+    try requireOnce(startDispatch, in: template, label: "generated starts")
+    // A tail's whole chunks, then its single marks from the next multiple on.
+    let tailDispatch = """
+                guard chunkBits == \(switches[0].width) else { return markSingles(of: p, from: tail, to: bitEnd) }
+                let chunks = bitEnd / \(switches[0].width) - tail / \(switches[0].width)
+                markWideTail(of: p, at: tail >> 3, chunks: chunks)
+                markSingles(of: p, from: tail + (\(switches[0].width) * chunks + p - 1) / p * p, to: bitEnd)
+    """
+    try requireOnce(tailDispatch, in: template, label: "generated tails")
     try requireOnce("while bit < 64 {", in: template, label: "64-bit lane width")
     for block in switches {
         // Scope the checks to the corresponding helper, so swapping two otherwise
@@ -187,10 +259,13 @@ func render(_ template: String) throws -> String {
         }
     }
     var source = template
+    for block in blocks {
+        source = source.replacingOccurrences(of: block.insertion, with: block.text)
+    }
     for block in switches {
-        source = source.replacingOccurrences(of: block.insertion, with: block.generated())
         source = source.replacingOccurrences(of: block.boundToken, with: String(block.lastFactor + 1))
     }
+    source = source.replacingOccurrences(of: "{{START_UPPER_BOUND}}", with: String(starting.last!.lastFactor + 1))
     guard !source.contains("{{"), !source.contains("}}"),
           !source.contains("// INSERT GENERATED") else {
         throw fail("Unrecognized template token or insertion")
@@ -204,8 +279,8 @@ func render(_ template: String) throws -> String {
 do {
     let arguments = Array(CommandLine.arguments.dropFirst())
     if arguments.isEmpty {
-        for block in switches {
-            print(block.generated(), terminator: "")
+        for block in blocks {
+            print(block.text, terminator: "")
         }
     } else {
         let usage = "Usage: generate-dense.swift [--check|--write PrimeSieve.swift [--template PrimeSieve.swift.in]]"
@@ -240,7 +315,7 @@ do {
             URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("PrimeSieve.swift.in")
         let rendered = try render(String(contentsOf: templateFile, encoding: .utf8))
         // Validate everything before one atomic write. The template owns the
-        // complete file, including handwritten alignment peels and tails.
+        // complete file, including handwritten single marks and tails.
         if mode == "--write" {
             try rendered.write(to: file, atomically: true, encoding: .utf8)
             print("Rendered complete PrimeSieve.swift from its template and dense metadata.")

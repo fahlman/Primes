@@ -230,13 +230,18 @@ final class PrimeSieve {
         let bitEnd = p < 64 ? oddCount : byteCount << 3
 
         // Odd p is coprime to the chunk size, so one of the first `chunkBits`
-        // multiples falls on a chunk boundary. Mark those before it individually.
+        // multiples falls on a chunk boundary. Mark those before it individually: in
+        // their chunks for factors up to 111, if all of those chunks are in the sieve.
         var bit = (p * p - 3) / 2
-        while bit < bitEnd && bit & (chunkBits - 1) != 0 {
-            storage[bit >> 3] |= UInt8(1) << (bit & 7)
-            bit += p
+        if bit + (chunkBits - 1) * p < bitEnd && p < 112 {
+            bit = chunkBits == 256 ? markWideStart(of: p) : chunkBits == 64 ? markWordStart(of: p) : markVectorStart(of: p)
+        } else {
+            while bit < bitEnd && bit & (chunkBits - 1) != 0 {
+                storage[bit >> 3] |= UInt8(1) << (bit & 7)
+                bit += p
+            }
+            guard bit < bitEnd else { return }
         }
-        guard bit < bitEnd else { return }
 
         // From a boundary, as many successive multiples as a chunk has bits span p
         // chunks, and the next multiple starts the next group of p chunks. Fewer than
@@ -245,10 +250,2045 @@ final class PrimeSieve {
         let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: chunkBits / 8 * p, descending: descending)
         let tail = bit + groups * chunkBits * p
 
-        if descending { markSingles(of: p, from: tail, to: bitEnd) }
+        if descending { markTail() }
         markGroups(sweep)
-        if !descending { markSingles(of: p, from: tail, to: bitEnd) }
+        if !descending { markTail() }
+
+        /// Marks the multiples after the last group. For factors up to 31, the whole
+        /// chunks among them are marked as in a group, except on arm64, where that is
+        /// slower than single marks.
+        @inline(__always)
+        func markTail() {
+            #if arch(arm64)
+            markSingles(of: p, from: tail, to: bitEnd)
+            #else
+            guard chunkBits == 256 else { return markSingles(of: p, from: tail, to: bitEnd) }
+            let chunks = bitEnd / 256 - tail / 256
+            markWideTail(of: p, at: tail >> 3, chunks: chunks)
+            markSingles(of: p, from: tail + (256 * chunks + p - 1) / p * p, to: bitEnd)
+            #endif
+        }
     }
+
+    /// Marks the multiples of p from p² up to the first that falls on a 256-bit boundary,
+    /// each individually, in the chunks that hold them. Returns that boundary's bit.
+    private func markWideStart(of p: Int) -> Int {
+        let group = UnsafeMutableRawPointer(storage)
+        // BEGIN GENERATED START 256
+        switch p {
+        case 3:
+            markWideWord(group, 0, first: 3, 2, 1, 0, step: 3)
+            markWideWord(group, 1, first: 2, 1, 0, 2, step: 3)
+            markWideWord(group, 2, first: 1, 0, 2, 1, step: 3)
+            return 768
+        case 5:
+            markWideWord(group, 0, first: 11, 2, 3, 4, step: 5)
+            return 256
+        case 7:
+            markWideWord(group, 0, first: 23, 1, 0, 6, step: 7)
+            markWideWord(group, 1, first: 5, 4, 3, 2, step: 7)
+            markWideWord(group, 2, first: 1, 0, 6, 5, step: 7)
+            markWideWord(group, 3, first: 4, 3, 2, 1, step: 7)
+            return 1024
+        case 9:
+            markWideWord(group, 0, first: 39, 2, 1, 0, step: 9)
+            markWideWord(group, 1, first: 8, 7, 6, 5, step: 9)
+            markWideWord(group, 2, first: 4, 3, 2, 1, step: 9)
+            return 768
+        case 11:
+            markWideWord(group, 0, first: 59, 6, 8, 10, step: 11)
+            markWideWord(group, 1, first: 1, 3, 5, 7, step: 11)
+            markWideWord(group, 2, first: 9, 0, 2, 4, step: 11)
+            markWideWord(group, 3, first: 6, 8, 10, 1, step: 11)
+            markWideWord(group, 4, first: 3, 5, 7, 9, step: 11)
+            return 1280
+        case 13:
+            markWideWord(group, 0, first: 83, 19, 7, 8, step: 13)
+            markWideWord(group, 1, first: 9, 10, 11, 12, step: 13)
+            return 512
+        case 15:
+            markWideWord(group, 0, first: 111, 47, 13, 9, step: 15)
+            markWideWord(group, 1, first: 5, 1, 12, 8, step: 15)
+            markWideWord(group, 2, first: 4, 0, 11, 7, step: 15)
+            markWideWord(group, 3, first: 3, 14, 10, 6, step: 15)
+            markWideWord(group, 4, first: 2, 13, 9, 5, step: 15)
+            markWideWord(group, 5, first: 1, 12, 8, 4, step: 15)
+            return 1536
+        case 17:
+            markWideWord(group, 0, first: 143, 79, 15, 2, step: 17)
+            markWideWord(group, 1, first: 6, 10, 14, 1, step: 17)
+            markWideWord(group, 2, first: 5, 9, 13, 0, step: 17)
+            markWideWord(group, 3, first: 4, 8, 12, 16, step: 17)
+            markWideWord(group, 4, first: 3, 7, 11, 15, step: 17)
+            markWideWord(group, 5, first: 2, 6, 10, 14, step: 17)
+            markWideWord(group, 6, first: 1, 5, 9, 13, step: 17)
+            return 1792
+        case 19:
+            markWideWord(group, 0, first: 179, 115, 51, 6, step: 19)
+            markWideWord(group, 1, first: 18, 11, 4, 16, step: 19)
+            markWideWord(group, 2, first: 9, 2, 14, 7, step: 19)
+            return 768
+        case 21:
+            markWideWord(group, 0, first: 219, 155, 91, 27, step: 21)
+            markWideWord(group, 1, first: 5, 4, 3, 2, step: 21)
+            markWideWord(group, 2, first: 1, 0, 20, 19, step: 21)
+            markWideWord(group, 3, first: 18, 17, 16, 15, step: 21)
+            markWideWord(group, 4, first: 14, 13, 12, 11, step: 21)
+            markWideWord(group, 5, first: 10, 9, 8, 7, step: 21)
+            markWideWord(group, 6, first: 6, 5, 4, 3, step: 21)
+            markWideWord(group, 7, first: 2, 1, 0, 20, step: 21)
+            markWideWord(group, 8, first: 19, 18, 17, 16, step: 21)
+            markWideWord(group, 9, first: 15, 14, 13, 12, step: 21)
+            markWideWord(group, 10, first: 11, 10, 9, 8, step: 21)
+            markWideWord(group, 11, first: 7, 6, 5, 4, step: 21)
+            markWideWord(group, 12, first: 3, 2, 1, 0, step: 21)
+            markWideWord(group, 13, first: 20, 19, 18, 17, step: 21)
+            markWideWord(group, 14, first: 16, 15, 14, 13, step: 21)
+            markWideWord(group, 15, first: 12, 11, 10, 9, step: 21)
+            markWideWord(group, 16, first: 8, 7, 6, 5, step: 21)
+            markWideWord(group, 17, first: 4, 3, 2, 1, step: 21)
+            return 4608
+        case 23:
+            markWideWord(group, 1, first: 7, 12, 17, 22, step: 23)
+            markWideWord(group, 2, first: 4, 9, 14, 19, step: 23)
+            markWideWord(group, 3, first: 1, 6, 11, 16, step: 23)
+            markWideWord(group, 4, first: 21, 3, 8, 13, step: 23)
+            markWideWord(group, 5, first: 18, 0, 5, 10, step: 23)
+            markWideWord(group, 6, first: 15, 20, 2, 7, step: 23)
+            markWideWord(group, 7, first: 12, 17, 22, 4, step: 23)
+            markWideWord(group, 8, first: 9, 14, 19, 1, step: 23)
+            markWideWord(group, 9, first: 6, 11, 16, 21, step: 23)
+            markWideWord(group, 10, first: 3, 8, 13, 18, step: 23)
+            return 2816
+        case 25:
+            markWideWord(group, 1, first: 55, 16, 2, 13, step: 25)
+            markWideWord(group, 2, first: 24, 10, 21, 7, step: 25)
+            markWideWord(group, 3, first: 18, 4, 15, 1, step: 25)
+            markWideWord(group, 4, first: 12, 23, 9, 20, step: 25)
+            markWideWord(group, 5, first: 6, 17, 3, 14, step: 25)
+            return 1536
+        case 27:
+            markWideWord(group, 1, first: 107, 43, 6, 23, step: 27)
+            markWideWord(group, 2, first: 13, 3, 20, 10, step: 27)
+            return 768
+        case 29:
+            markWideWord(group, 1, first: 163, 99, 35, 0, step: 29)
+            markWideWord(group, 2, first: 23, 17, 11, 5, step: 29)
+            markWideWord(group, 3, first: 28, 22, 16, 10, step: 29)
+            markWideWord(group, 4, first: 4, 27, 21, 15, step: 29)
+            markWideWord(group, 5, first: 9, 3, 26, 20, step: 29)
+            markWideWord(group, 6, first: 14, 8, 2, 25, step: 29)
+            markWideWord(group, 7, first: 19, 13, 7, 1, step: 29)
+            markWideWord(group, 8, first: 24, 18, 12, 6, step: 29)
+            return 2304
+        case 31:
+            markWideWord(group, 1, first: 223, 159, 95, 31, step: 31)
+            markWideWord(group, 2, first: 29, 27, 25, 23, step: 31)
+            markWideWord(group, 3, first: 21, 19, 17, 15, step: 31)
+            markWideWord(group, 4, first: 13, 11, 9, 7, step: 31)
+            markWideWord(group, 5, first: 5, 3, 1, 30, step: 31)
+            markWideWord(group, 6, first: 28, 26, 24, 22, step: 31)
+            markWideWord(group, 7, first: 20, 18, 16, 14, step: 31)
+            markWideWord(group, 8, first: 12, 10, 8, 6, step: 31)
+            markWideWord(group, 9, first: 4, 2, 0, 29, step: 31)
+            markWideWord(group, 10, first: 27, 25, 23, 21, step: 31)
+            markWideWord(group, 11, first: 19, 17, 15, 13, step: 31)
+            markWideWord(group, 12, first: 11, 9, 7, 5, step: 31)
+            markWideWord(group, 13, first: 3, 1, 30, 28, step: 31)
+            markWideWord(group, 14, first: 26, 24, 22, 20, step: 31)
+            markWideWord(group, 15, first: 18, 16, 14, 12, step: 31)
+            markWideWord(group, 16, first: 10, 8, 6, 4, step: 31)
+            markWideWord(group, 17, first: 2, 0, 29, 27, step: 31)
+            markWideWord(group, 18, first: 25, 23, 21, 19, step: 31)
+            markWideWord(group, 19, first: 17, 15, 13, 11, step: 31)
+            markWideWord(group, 20, first: 9, 7, 5, 3, step: 31)
+            markWideWord(group, 21, first: 1, 30, 28, 26, step: 31)
+            markWideWord(group, 22, first: 24, 22, 20, 18, step: 31)
+            markWideWord(group, 23, first: 16, 14, 12, 10, step: 31)
+            markWideWord(group, 24, first: 8, 6, 4, 2, step: 31)
+            return 6400
+        default:
+            preconditionFailure("Wide-dense marking requires an odd factor from 3 to 31")
+        }
+        // END GENERATED START 256
+    }
+
+    /// As markWideStart, up to a 64-bit boundary.
+    private func markWordStart(of p: Int) -> Int {
+        let group = UnsafeMutableRawPointer(storage)
+        // BEGIN GENERATED START 64
+        switch p {
+        case 33:
+            markWord(group, 8, first: 31, step: 33)
+            return 576
+        case 35:
+            markWord(group, 9, first: 35, step: 35)
+            markWord(group, 10, first: 6, step: 35)
+            markWord(group, 11, first: 12, step: 35)
+            markWord(group, 12, first: 18, step: 35)
+            markWord(group, 13, first: 24, step: 35)
+            markWord(group, 14, first: 30, step: 35)
+            markWord(group, 15, first: 1, step: 35)
+            markWord(group, 16, first: 7, step: 35)
+            markWord(group, 17, first: 13, step: 35)
+            markWord(group, 18, first: 19, step: 35)
+            markWord(group, 19, first: 25, step: 35)
+            markWord(group, 20, first: 31, step: 35)
+            markWord(group, 21, first: 2, step: 35)
+            markWord(group, 22, first: 8, step: 35)
+            markWord(group, 23, first: 14, step: 35)
+            markWord(group, 24, first: 20, step: 35)
+            markWord(group, 25, first: 26, step: 35)
+            markWord(group, 26, first: 32, step: 35)
+            markWord(group, 27, first: 3, step: 35)
+            markWord(group, 28, first: 9, step: 35)
+            markWord(group, 29, first: 15, step: 35)
+            markWord(group, 30, first: 21, step: 35)
+            markWord(group, 31, first: 27, step: 35)
+            markWord(group, 32, first: 33, step: 35)
+            markWord(group, 33, first: 4, step: 35)
+            markWord(group, 34, first: 10, step: 35)
+            markWord(group, 35, first: 16, step: 35)
+            markWord(group, 36, first: 22, step: 35)
+            markWord(group, 37, first: 28, step: 35)
+            markWord(group, 38, first: 34, step: 35)
+            markWord(group, 39, first: 5, step: 35)
+            markWord(group, 40, first: 11, step: 35)
+            markWord(group, 41, first: 17, step: 35)
+            markWord(group, 42, first: 23, step: 35)
+            markWord(group, 43, first: 29, step: 35)
+            return 2816
+        case 37:
+            markWord(group, 10, first: 43, step: 37)
+            markWord(group, 11, first: 16, step: 37)
+            markWord(group, 12, first: 26, step: 37)
+            markWord(group, 13, first: 36, step: 37)
+            markWord(group, 14, first: 9, step: 37)
+            markWord(group, 15, first: 19, step: 37)
+            markWord(group, 16, first: 29, step: 37)
+            markWord(group, 17, first: 2, step: 37)
+            markWord(group, 18, first: 12, step: 37)
+            markWord(group, 19, first: 22, step: 37)
+            markWord(group, 20, first: 32, step: 37)
+            markWord(group, 21, first: 5, step: 37)
+            markWord(group, 22, first: 15, step: 37)
+            markWord(group, 23, first: 25, step: 37)
+            markWord(group, 24, first: 35, step: 37)
+            markWord(group, 25, first: 8, step: 37)
+            markWord(group, 26, first: 18, step: 37)
+            markWord(group, 27, first: 28, step: 37)
+            markWord(group, 28, first: 1, step: 37)
+            markWord(group, 29, first: 11, step: 37)
+            markWord(group, 30, first: 21, step: 37)
+            markWord(group, 31, first: 31, step: 37)
+            markWord(group, 32, first: 4, step: 37)
+            markWord(group, 33, first: 14, step: 37)
+            markWord(group, 34, first: 24, step: 37)
+            markWord(group, 35, first: 34, step: 37)
+            markWord(group, 36, first: 7, step: 37)
+            markWord(group, 37, first: 17, step: 37)
+            markWord(group, 38, first: 27, step: 37)
+            return 2496
+        case 39:
+            markWord(group, 11, first: 55, step: 39)
+            markWord(group, 12, first: 30, step: 39)
+            markWord(group, 13, first: 5, step: 39)
+            markWord(group, 14, first: 19, step: 39)
+            markWord(group, 15, first: 33, step: 39)
+            markWord(group, 16, first: 8, step: 39)
+            markWord(group, 17, first: 22, step: 39)
+            markWord(group, 18, first: 36, step: 39)
+            markWord(group, 19, first: 11, step: 39)
+            markWord(group, 20, first: 25, step: 39)
+            return 1344
+        case 41:
+            markWord(group, 13, first: 7, step: 41)
+            markWord(group, 14, first: 25, step: 41)
+            markWord(group, 15, first: 2, step: 41)
+            markWord(group, 16, first: 20, step: 41)
+            markWord(group, 17, first: 38, step: 41)
+            markWord(group, 18, first: 15, step: 41)
+            markWord(group, 19, first: 33, step: 41)
+            markWord(group, 20, first: 10, step: 41)
+            markWord(group, 21, first: 28, step: 41)
+            markWord(group, 22, first: 5, step: 41)
+            markWord(group, 23, first: 23, step: 41)
+            return 1536
+        case 43:
+            markWord(group, 14, first: 27, step: 43)
+            markWord(group, 15, first: 6, step: 43)
+            markWord(group, 16, first: 28, step: 43)
+            markWord(group, 17, first: 7, step: 43)
+            markWord(group, 18, first: 29, step: 43)
+            markWord(group, 19, first: 8, step: 43)
+            markWord(group, 20, first: 30, step: 43)
+            markWord(group, 21, first: 9, step: 43)
+            markWord(group, 22, first: 31, step: 43)
+            markWord(group, 23, first: 10, step: 43)
+            markWord(group, 24, first: 32, step: 43)
+            markWord(group, 25, first: 11, step: 43)
+            markWord(group, 26, first: 33, step: 43)
+            markWord(group, 27, first: 12, step: 43)
+            markWord(group, 28, first: 34, step: 43)
+            markWord(group, 29, first: 13, step: 43)
+            markWord(group, 30, first: 35, step: 43)
+            markWord(group, 31, first: 14, step: 43)
+            markWord(group, 32, first: 36, step: 43)
+            markWord(group, 33, first: 15, step: 43)
+            markWord(group, 34, first: 37, step: 43)
+            markWord(group, 35, first: 16, step: 43)
+            markWord(group, 36, first: 38, step: 43)
+            markWord(group, 37, first: 17, step: 43)
+            markWord(group, 38, first: 39, step: 43)
+            markWord(group, 39, first: 18, step: 43)
+            markWord(group, 40, first: 40, step: 43)
+            markWord(group, 41, first: 19, step: 43)
+            markWord(group, 42, first: 41, step: 43)
+            markWord(group, 43, first: 20, step: 43)
+            markWord(group, 44, first: 42, step: 43)
+            markWord(group, 45, first: 21, step: 43)
+            return 2944
+        case 45:
+            markWord(group, 15, first: 51, step: 45)
+            markWord(group, 16, first: 32, step: 45)
+            markWord(group, 17, first: 13, step: 45)
+            markWord(group, 18, first: 39, step: 45)
+            markWord(group, 19, first: 20, step: 45)
+            markWord(group, 20, first: 1, step: 45)
+            markWord(group, 21, first: 27, step: 45)
+            markWord(group, 22, first: 8, step: 45)
+            markWord(group, 23, first: 34, step: 45)
+            markWord(group, 24, first: 15, step: 45)
+            markWord(group, 25, first: 41, step: 45)
+            markWord(group, 26, first: 22, step: 45)
+            markWord(group, 27, first: 3, step: 45)
+            markWord(group, 28, first: 29, step: 45)
+            markWord(group, 29, first: 10, step: 45)
+            markWord(group, 30, first: 36, step: 45)
+            markWord(group, 31, first: 17, step: 45)
+            markWord(group, 32, first: 43, step: 45)
+            markWord(group, 33, first: 24, step: 45)
+            markWord(group, 34, first: 5, step: 45)
+            markWord(group, 35, first: 31, step: 45)
+            markWord(group, 36, first: 12, step: 45)
+            markWord(group, 37, first: 38, step: 45)
+            markWord(group, 38, first: 19, step: 45)
+            return 2496
+        case 47:
+            markWord(group, 17, first: 15, step: 47)
+            markWord(group, 18, first: 45, step: 47)
+            markWord(group, 19, first: 28, step: 47)
+            markWord(group, 20, first: 11, step: 47)
+            markWord(group, 21, first: 41, step: 47)
+            markWord(group, 22, first: 24, step: 47)
+            markWord(group, 23, first: 7, step: 47)
+            markWord(group, 24, first: 37, step: 47)
+            markWord(group, 25, first: 20, step: 47)
+            markWord(group, 26, first: 3, step: 47)
+            markWord(group, 27, first: 33, step: 47)
+            markWord(group, 28, first: 16, step: 47)
+            markWord(group, 29, first: 46, step: 47)
+            markWord(group, 30, first: 29, step: 47)
+            markWord(group, 31, first: 12, step: 47)
+            markWord(group, 32, first: 42, step: 47)
+            markWord(group, 33, first: 25, step: 47)
+            markWord(group, 34, first: 8, step: 47)
+            markWord(group, 35, first: 38, step: 47)
+            markWord(group, 36, first: 21, step: 47)
+            markWord(group, 37, first: 4, step: 47)
+            markWord(group, 38, first: 34, step: 47)
+            markWord(group, 39, first: 17, step: 47)
+            return 2560
+        case 49:
+            markWord(group, 18, first: 47, step: 49)
+            markWord(group, 19, first: 32, step: 49)
+            markWord(group, 20, first: 17, step: 49)
+            markWord(group, 21, first: 2, step: 49)
+            markWord(group, 22, first: 36, step: 49)
+            markWord(group, 23, first: 21, step: 49)
+            markWord(group, 24, first: 6, step: 49)
+            markWord(group, 25, first: 40, step: 49)
+            markWord(group, 26, first: 25, step: 49)
+            markWord(group, 27, first: 10, step: 49)
+            markWord(group, 28, first: 44, step: 49)
+            markWord(group, 29, first: 29, step: 49)
+            markWord(group, 30, first: 14, step: 49)
+            markWord(group, 31, first: 48, step: 49)
+            markWord(group, 32, first: 33, step: 49)
+            markWord(group, 33, first: 18, step: 49)
+            markWord(group, 34, first: 3, step: 49)
+            markWord(group, 35, first: 37, step: 49)
+            markWord(group, 36, first: 22, step: 49)
+            markWord(group, 37, first: 7, step: 49)
+            markWord(group, 38, first: 41, step: 49)
+            markWord(group, 39, first: 26, step: 49)
+            markWord(group, 40, first: 11, step: 49)
+            markWord(group, 41, first: 45, step: 49)
+            markWord(group, 42, first: 30, step: 49)
+            markWord(group, 43, first: 15, step: 49)
+            return 2816
+        case 51:
+            markWord(group, 20, first: 19, step: 51)
+            markWord(group, 21, first: 6, step: 51)
+            markWord(group, 22, first: 44, step: 51)
+            markWord(group, 23, first: 31, step: 51)
+            markWord(group, 24, first: 18, step: 51)
+            markWord(group, 25, first: 5, step: 51)
+            markWord(group, 26, first: 43, step: 51)
+            markWord(group, 27, first: 30, step: 51)
+            markWord(group, 28, first: 17, step: 51)
+            markWord(group, 29, first: 4, step: 51)
+            markWord(group, 30, first: 42, step: 51)
+            markWord(group, 31, first: 29, step: 51)
+            markWord(group, 32, first: 16, step: 51)
+            markWord(group, 33, first: 3, step: 51)
+            markWord(group, 34, first: 41, step: 51)
+            markWord(group, 35, first: 28, step: 51)
+            markWord(group, 36, first: 15, step: 51)
+            markWord(group, 37, first: 2, step: 51)
+            markWord(group, 38, first: 40, step: 51)
+            markWord(group, 39, first: 27, step: 51)
+            markWord(group, 40, first: 14, step: 51)
+            markWord(group, 41, first: 1, step: 51)
+            markWord(group, 42, first: 39, step: 51)
+            markWord(group, 43, first: 26, step: 51)
+            markWord(group, 44, first: 13, step: 51)
+            return 2880
+        case 53:
+            markWord(group, 21, first: 59, step: 53)
+            markWord(group, 22, first: 48, step: 53)
+            markWord(group, 23, first: 37, step: 53)
+            markWord(group, 24, first: 26, step: 53)
+            markWord(group, 25, first: 15, step: 53)
+            markWord(group, 26, first: 4, step: 53)
+            markWord(group, 27, first: 46, step: 53)
+            markWord(group, 28, first: 35, step: 53)
+            markWord(group, 29, first: 24, step: 53)
+            markWord(group, 30, first: 13, step: 53)
+            markWord(group, 31, first: 2, step: 53)
+            markWord(group, 32, first: 44, step: 53)
+            markWord(group, 33, first: 33, step: 53)
+            markWord(group, 34, first: 22, step: 53)
+            markWord(group, 35, first: 11, step: 53)
+            return 2304
+        case 55:
+            markWord(group, 23, first: 39, step: 55)
+            markWord(group, 24, first: 30, step: 55)
+            markWord(group, 25, first: 21, step: 55)
+            markWord(group, 26, first: 12, step: 55)
+            markWord(group, 27, first: 3, step: 55)
+            markWord(group, 28, first: 49, step: 55)
+            markWord(group, 29, first: 40, step: 55)
+            markWord(group, 30, first: 31, step: 55)
+            markWord(group, 31, first: 22, step: 55)
+            markWord(group, 32, first: 13, step: 55)
+            markWord(group, 33, first: 4, step: 55)
+            markWord(group, 34, first: 50, step: 55)
+            markWord(group, 35, first: 41, step: 55)
+            markWord(group, 36, first: 32, step: 55)
+            markWord(group, 37, first: 23, step: 55)
+            markWord(group, 38, first: 14, step: 55)
+            markWord(group, 39, first: 5, step: 55)
+            markWord(group, 40, first: 51, step: 55)
+            markWord(group, 41, first: 42, step: 55)
+            markWord(group, 42, first: 33, step: 55)
+            markWord(group, 43, first: 24, step: 55)
+            markWord(group, 44, first: 15, step: 55)
+            markWord(group, 45, first: 6, step: 55)
+            markWord(group, 46, first: 52, step: 55)
+            markWord(group, 47, first: 43, step: 55)
+            markWord(group, 48, first: 34, step: 55)
+            markWord(group, 49, first: 25, step: 55)
+            markWord(group, 50, first: 16, step: 55)
+            markWord(group, 51, first: 7, step: 55)
+            markWord(group, 52, first: 53, step: 55)
+            markWord(group, 53, first: 44, step: 55)
+            markWord(group, 54, first: 35, step: 55)
+            markWord(group, 55, first: 26, step: 55)
+            markWord(group, 56, first: 17, step: 55)
+            markWord(group, 57, first: 8, step: 55)
+            markWord(group, 58, first: 54, step: 55)
+            markWord(group, 59, first: 45, step: 55)
+            markWord(group, 60, first: 36, step: 55)
+            markWord(group, 61, first: 27, step: 55)
+            markWord(group, 62, first: 18, step: 55)
+            markWord(group, 63, first: 9, step: 55)
+            return 4096
+        case 57:
+            markWord(group, 25, first: 23, step: 57)
+            markWord(group, 26, first: 16, step: 57)
+            markWord(group, 27, first: 9, step: 57)
+            markWord(group, 28, first: 2, step: 57)
+            markWord(group, 29, first: 52, step: 57)
+            markWord(group, 30, first: 45, step: 57)
+            markWord(group, 31, first: 38, step: 57)
+            markWord(group, 32, first: 31, step: 57)
+            markWord(group, 33, first: 24, step: 57)
+            markWord(group, 34, first: 17, step: 57)
+            markWord(group, 35, first: 10, step: 57)
+            markWord(group, 36, first: 3, step: 57)
+            markWord(group, 37, first: 53, step: 57)
+            markWord(group, 38, first: 46, step: 57)
+            markWord(group, 39, first: 39, step: 57)
+            markWord(group, 40, first: 32, step: 57)
+            markWord(group, 41, first: 25, step: 57)
+            markWord(group, 42, first: 18, step: 57)
+            markWord(group, 43, first: 11, step: 57)
+            markWord(group, 44, first: 4, step: 57)
+            markWord(group, 45, first: 54, step: 57)
+            markWord(group, 46, first: 47, step: 57)
+            markWord(group, 47, first: 40, step: 57)
+            markWord(group, 48, first: 33, step: 57)
+            markWord(group, 49, first: 26, step: 57)
+            markWord(group, 50, first: 19, step: 57)
+            markWord(group, 51, first: 12, step: 57)
+            markWord(group, 52, first: 5, step: 57)
+            markWord(group, 53, first: 55, step: 57)
+            markWord(group, 54, first: 48, step: 57)
+            markWord(group, 55, first: 41, step: 57)
+            markWord(group, 56, first: 34, step: 57)
+            markWord(group, 57, first: 27, step: 57)
+            markWord(group, 58, first: 20, step: 57)
+            markWord(group, 59, first: 13, step: 57)
+            markWord(group, 60, first: 6, step: 57)
+            markWord(group, 61, first: 56, step: 57)
+            markWord(group, 62, first: 49, step: 57)
+            markWord(group, 63, first: 42, step: 57)
+            markWord(group, 64, first: 35, step: 57)
+            markWord(group, 65, first: 28, step: 57)
+            markWord(group, 66, first: 21, step: 57)
+            markWord(group, 67, first: 14, step: 57)
+            markWord(group, 68, first: 7, step: 57)
+            return 4416
+        case 59:
+            markWord(group, 27, first: 11, step: 59)
+            markWord(group, 28, first: 6, step: 59)
+            markWord(group, 29, first: 1, step: 59)
+            markWord(group, 30, first: 55, step: 59)
+            markWord(group, 31, first: 50, step: 59)
+            markWord(group, 32, first: 45, step: 59)
+            markWord(group, 33, first: 40, step: 59)
+            markWord(group, 34, first: 35, step: 59)
+            markWord(group, 35, first: 30, step: 59)
+            markWord(group, 36, first: 25, step: 59)
+            markWord(group, 37, first: 20, step: 59)
+            markWord(group, 38, first: 15, step: 59)
+            markWord(group, 39, first: 10, step: 59)
+            markWord(group, 40, first: 5, step: 59)
+            return 2624
+        case 61:
+            markWord(group, 29, first: 3, step: 61)
+            return 1920
+        case 63:
+            markWord(group, 30, first: 63, step: 63)
+            markWord(group, 31, first: 62, step: 63)
+            markWord(group, 32, first: 61, step: 63)
+            markWord(group, 33, first: 60, step: 63)
+            markWord(group, 34, first: 59, step: 63)
+            markWord(group, 35, first: 58, step: 63)
+            markWord(group, 36, first: 57, step: 63)
+            markWord(group, 37, first: 56, step: 63)
+            markWord(group, 38, first: 55, step: 63)
+            markWord(group, 39, first: 54, step: 63)
+            markWord(group, 40, first: 53, step: 63)
+            markWord(group, 41, first: 52, step: 63)
+            markWord(group, 42, first: 51, step: 63)
+            markWord(group, 43, first: 50, step: 63)
+            markWord(group, 44, first: 49, step: 63)
+            markWord(group, 45, first: 48, step: 63)
+            markWord(group, 46, first: 47, step: 63)
+            markWord(group, 47, first: 46, step: 63)
+            markWord(group, 48, first: 45, step: 63)
+            markWord(group, 49, first: 44, step: 63)
+            markWord(group, 50, first: 43, step: 63)
+            markWord(group, 51, first: 42, step: 63)
+            markWord(group, 52, first: 41, step: 63)
+            markWord(group, 53, first: 40, step: 63)
+            markWord(group, 54, first: 39, step: 63)
+            markWord(group, 55, first: 38, step: 63)
+            markWord(group, 56, first: 37, step: 63)
+            markWord(group, 57, first: 36, step: 63)
+            markWord(group, 58, first: 35, step: 63)
+            markWord(group, 59, first: 34, step: 63)
+            markWord(group, 60, first: 33, step: 63)
+            markWord(group, 61, first: 32, step: 63)
+            markWord(group, 62, first: 31, step: 63)
+            markWord(group, 63, first: 30, step: 63)
+            markWord(group, 64, first: 29, step: 63)
+            markWord(group, 65, first: 28, step: 63)
+            markWord(group, 66, first: 27, step: 63)
+            markWord(group, 67, first: 26, step: 63)
+            markWord(group, 68, first: 25, step: 63)
+            markWord(group, 69, first: 24, step: 63)
+            markWord(group, 70, first: 23, step: 63)
+            markWord(group, 71, first: 22, step: 63)
+            markWord(group, 72, first: 21, step: 63)
+            markWord(group, 73, first: 20, step: 63)
+            markWord(group, 74, first: 19, step: 63)
+            markWord(group, 75, first: 18, step: 63)
+            markWord(group, 76, first: 17, step: 63)
+            markWord(group, 77, first: 16, step: 63)
+            markWord(group, 78, first: 15, step: 63)
+            markWord(group, 79, first: 14, step: 63)
+            markWord(group, 80, first: 13, step: 63)
+            markWord(group, 81, first: 12, step: 63)
+            markWord(group, 82, first: 11, step: 63)
+            markWord(group, 83, first: 10, step: 63)
+            markWord(group, 84, first: 9, step: 63)
+            markWord(group, 85, first: 8, step: 63)
+            markWord(group, 86, first: 7, step: 63)
+            markWord(group, 87, first: 6, step: 63)
+            markWord(group, 88, first: 5, step: 63)
+            markWord(group, 89, first: 4, step: 63)
+            markWord(group, 90, first: 3, step: 63)
+            markWord(group, 91, first: 2, step: 63)
+            markWord(group, 92, first: 1, step: 63)
+            return 5952
+        default:
+            preconditionFailure("Word-dense marking requires an odd factor from 33 to 63")
+        }
+        // END GENERATED START 64
+    }
+
+    /// As markWideStart, up to a 128-bit boundary.
+    private func markVectorStart(of p: Int) -> Int {
+        let group = UnsafeMutableRawPointer(storage)
+        // BEGIN GENERATED START 128
+        switch p {
+        case 65:
+            markVectorWord(group, 16, first: 63, step: 65)
+            return 2176
+        case 67:
+            markVectorWord(group, 17, first: 67, step: 67)
+            markVectorWord(group, 18, first: 6, step: 67)
+            markVectorWord(group, 19, first: 12, step: 67)
+            markVectorWord(group, 20, first: 18, step: 67)
+            markVectorWord(group, 21, first: 24, step: 67)
+            markVectorWord(group, 22, first: 30, step: 67)
+            markVectorWord(group, 23, first: 36, step: 67)
+            markVectorWord(group, 24, first: 42, step: 67)
+            markVectorWord(group, 25, first: 48, step: 67)
+            markVectorWord(group, 26, first: 54, step: 67)
+            markVectorWord(group, 27, first: 60, step: 67)
+            markVectorWord(group, 28, first: 66, step: 67)
+            markVectorWord(group, 29, first: 5, step: 67)
+            markVectorWord(group, 30, first: 11, step: 67)
+            markVectorWord(group, 31, first: 17, step: 67)
+            markVectorWord(group, 32, first: 23, step: 67)
+            markVectorWord(group, 33, first: 29, step: 67)
+            markVectorWord(group, 34, first: 35, step: 67)
+            markVectorWord(group, 35, first: 41, step: 67)
+            markVectorWord(group, 36, first: 47, step: 67)
+            markVectorWord(group, 37, first: 53, step: 67)
+            markVectorWord(group, 38, first: 59, step: 67)
+            markVectorWord(group, 39, first: 65, step: 67)
+            markVectorWord(group, 40, first: 4, step: 67)
+            markVectorWord(group, 41, first: 10, step: 67)
+            markVectorWord(group, 42, first: 16, step: 67)
+            markVectorWord(group, 43, first: 22, step: 67)
+            markVectorWord(group, 44, first: 28, step: 67)
+            markVectorWord(group, 45, first: 34, step: 67)
+            markVectorWord(group, 46, first: 40, step: 67)
+            markVectorWord(group, 47, first: 46, step: 67)
+            markVectorWord(group, 48, first: 52, step: 67)
+            markVectorWord(group, 49, first: 58, step: 67)
+            markVectorWord(group, 50, first: 64, step: 67)
+            markVectorWord(group, 51, first: 3, step: 67)
+            markVectorWord(group, 52, first: 9, step: 67)
+            markVectorWord(group, 53, first: 15, step: 67)
+            markVectorWord(group, 54, first: 21, step: 67)
+            markVectorWord(group, 55, first: 27, step: 67)
+            markVectorWord(group, 56, first: 33, step: 67)
+            markVectorWord(group, 57, first: 39, step: 67)
+            markVectorWord(group, 58, first: 45, step: 67)
+            markVectorWord(group, 59, first: 51, step: 67)
+            markVectorWord(group, 60, first: 57, step: 67)
+            markVectorWord(group, 61, first: 63, step: 67)
+            markVectorWord(group, 62, first: 2, step: 67)
+            markVectorWord(group, 63, first: 8, step: 67)
+            markVectorWord(group, 64, first: 14, step: 67)
+            markVectorWord(group, 65, first: 20, step: 67)
+            markVectorWord(group, 66, first: 26, step: 67)
+            markVectorWord(group, 67, first: 32, step: 67)
+            markVectorWord(group, 68, first: 38, step: 67)
+            markVectorWord(group, 69, first: 44, step: 67)
+            markVectorWord(group, 70, first: 50, step: 67)
+            markVectorWord(group, 71, first: 56, step: 67)
+            markVectorWord(group, 72, first: 62, step: 67)
+            markVectorWord(group, 73, first: 1, step: 67)
+            markVectorWord(group, 74, first: 7, step: 67)
+            markVectorWord(group, 75, first: 13, step: 67)
+            markVectorWord(group, 76, first: 19, step: 67)
+            markVectorWord(group, 77, first: 25, step: 67)
+            markVectorWord(group, 78, first: 31, step: 67)
+            markVectorWord(group, 79, first: 37, step: 67)
+            markVectorWord(group, 80, first: 43, step: 67)
+            markVectorWord(group, 81, first: 49, step: 67)
+            markVectorWord(group, 82, first: 55, step: 67)
+            markVectorWord(group, 83, first: 61, step: 67)
+            return 10752
+        case 69:
+            markVectorWord(group, 18, first: 75, step: 69)
+            markVectorWord(group, 19, first: 16, step: 69)
+            markVectorWord(group, 20, first: 26, step: 69)
+            markVectorWord(group, 21, first: 36, step: 69)
+            markVectorWord(group, 22, first: 46, step: 69)
+            markVectorWord(group, 23, first: 56, step: 69)
+            markVectorWord(group, 24, first: 66, step: 69)
+            markVectorWord(group, 25, first: 7, step: 69)
+            markVectorWord(group, 26, first: 17, step: 69)
+            markVectorWord(group, 27, first: 27, step: 69)
+            markVectorWord(group, 28, first: 37, step: 69)
+            markVectorWord(group, 29, first: 47, step: 69)
+            markVectorWord(group, 30, first: 57, step: 69)
+            markVectorWord(group, 31, first: 67, step: 69)
+            markVectorWord(group, 32, first: 8, step: 69)
+            markVectorWord(group, 33, first: 18, step: 69)
+            markVectorWord(group, 34, first: 28, step: 69)
+            markVectorWord(group, 35, first: 38, step: 69)
+            markVectorWord(group, 36, first: 48, step: 69)
+            markVectorWord(group, 37, first: 58, step: 69)
+            markVectorWord(group, 38, first: 68, step: 69)
+            markVectorWord(group, 39, first: 9, step: 69)
+            markVectorWord(group, 40, first: 19, step: 69)
+            markVectorWord(group, 41, first: 29, step: 69)
+            markVectorWord(group, 42, first: 39, step: 69)
+            markVectorWord(group, 43, first: 49, step: 69)
+            markVectorWord(group, 44, first: 59, step: 69)
+            return 5760
+        case 71:
+            markVectorWord(group, 19, first: 87, step: 71)
+            markVectorWord(group, 20, first: 30, step: 71)
+            markVectorWord(group, 21, first: 44, step: 71)
+            markVectorWord(group, 22, first: 58, step: 71)
+            markVectorWord(group, 23, first: 1, step: 71)
+            markVectorWord(group, 24, first: 15, step: 71)
+            markVectorWord(group, 25, first: 29, step: 71)
+            markVectorWord(group, 26, first: 43, step: 71)
+            markVectorWord(group, 27, first: 57, step: 71)
+            return 3584
+        case 73:
+            markVectorWord(group, 20, first: 103, step: 73)
+            markVectorWord(group, 21, first: 48, step: 73)
+            markVectorWord(group, 22, first: 66, step: 73)
+            markVectorWord(group, 23, first: 11, step: 73)
+            markVectorWord(group, 24, first: 29, step: 73)
+            markVectorWord(group, 25, first: 47, step: 73)
+            markVectorWord(group, 26, first: 65, step: 73)
+            markVectorWord(group, 27, first: 10, step: 73)
+            markVectorWord(group, 28, first: 28, step: 73)
+            markVectorWord(group, 29, first: 46, step: 73)
+            markVectorWord(group, 30, first: 64, step: 73)
+            markVectorWord(group, 31, first: 9, step: 73)
+            markVectorWord(group, 32, first: 27, step: 73)
+            markVectorWord(group, 33, first: 45, step: 73)
+            markVectorWord(group, 34, first: 63, step: 73)
+            markVectorWord(group, 35, first: 8, step: 73)
+            markVectorWord(group, 36, first: 26, step: 73)
+            markVectorWord(group, 37, first: 44, step: 73)
+            markVectorWord(group, 38, first: 62, step: 73)
+            markVectorWord(group, 39, first: 7, step: 73)
+            markVectorWord(group, 40, first: 25, step: 73)
+            markVectorWord(group, 41, first: 43, step: 73)
+            markVectorWord(group, 42, first: 61, step: 73)
+            markVectorWord(group, 43, first: 6, step: 73)
+            markVectorWord(group, 44, first: 24, step: 73)
+            markVectorWord(group, 45, first: 42, step: 73)
+            markVectorWord(group, 46, first: 60, step: 73)
+            markVectorWord(group, 47, first: 5, step: 73)
+            markVectorWord(group, 48, first: 23, step: 73)
+            markVectorWord(group, 49, first: 41, step: 73)
+            markVectorWord(group, 50, first: 59, step: 73)
+            markVectorWord(group, 51, first: 4, step: 73)
+            markVectorWord(group, 52, first: 22, step: 73)
+            markVectorWord(group, 53, first: 40, step: 73)
+            markVectorWord(group, 54, first: 58, step: 73)
+            markVectorWord(group, 55, first: 3, step: 73)
+            markVectorWord(group, 56, first: 21, step: 73)
+            markVectorWord(group, 57, first: 39, step: 73)
+            markVectorWord(group, 58, first: 57, step: 73)
+            markVectorWord(group, 59, first: 2, step: 73)
+            markVectorWord(group, 60, first: 20, step: 73)
+            markVectorWord(group, 61, first: 38, step: 73)
+            markVectorWord(group, 62, first: 56, step: 73)
+            markVectorWord(group, 63, first: 1, step: 73)
+            markVectorWord(group, 64, first: 19, step: 73)
+            markVectorWord(group, 65, first: 37, step: 73)
+            markVectorWord(group, 66, first: 55, step: 73)
+            return 8576
+        case 75:
+            markVectorWord(group, 21, first: 123, step: 75)
+            markVectorWord(group, 22, first: 70, step: 75)
+            markVectorWord(group, 23, first: 17, step: 75)
+            markVectorWord(group, 24, first: 39, step: 75)
+            markVectorWord(group, 25, first: 61, step: 75)
+            markVectorWord(group, 26, first: 8, step: 75)
+            markVectorWord(group, 27, first: 30, step: 75)
+            markVectorWord(group, 28, first: 52, step: 75)
+            markVectorWord(group, 29, first: 74, step: 75)
+            markVectorWord(group, 30, first: 21, step: 75)
+            markVectorWord(group, 31, first: 43, step: 75)
+            markVectorWord(group, 32, first: 65, step: 75)
+            markVectorWord(group, 33, first: 12, step: 75)
+            markVectorWord(group, 34, first: 34, step: 75)
+            markVectorWord(group, 35, first: 56, step: 75)
+            markVectorWord(group, 36, first: 3, step: 75)
+            markVectorWord(group, 37, first: 25, step: 75)
+            markVectorWord(group, 38, first: 47, step: 75)
+            markVectorWord(group, 39, first: 69, step: 75)
+            markVectorWord(group, 40, first: 16, step: 75)
+            markVectorWord(group, 41, first: 38, step: 75)
+            markVectorWord(group, 42, first: 60, step: 75)
+            markVectorWord(group, 43, first: 7, step: 75)
+            markVectorWord(group, 44, first: 29, step: 75)
+            markVectorWord(group, 45, first: 51, step: 75)
+            markVectorWord(group, 46, first: 73, step: 75)
+            markVectorWord(group, 47, first: 20, step: 75)
+            markVectorWord(group, 48, first: 42, step: 75)
+            markVectorWord(group, 49, first: 64, step: 75)
+            markVectorWord(group, 50, first: 11, step: 75)
+            markVectorWord(group, 51, first: 33, step: 75)
+            markVectorWord(group, 52, first: 55, step: 75)
+            markVectorWord(group, 53, first: 2, step: 75)
+            markVectorWord(group, 54, first: 24, step: 75)
+            markVectorWord(group, 55, first: 46, step: 75)
+            markVectorWord(group, 56, first: 68, step: 75)
+            markVectorWord(group, 57, first: 15, step: 75)
+            markVectorWord(group, 58, first: 37, step: 75)
+            markVectorWord(group, 59, first: 59, step: 75)
+            markVectorWord(group, 60, first: 6, step: 75)
+            markVectorWord(group, 61, first: 28, step: 75)
+            markVectorWord(group, 62, first: 50, step: 75)
+            markVectorWord(group, 63, first: 72, step: 75)
+            markVectorWord(group, 64, first: 19, step: 75)
+            markVectorWord(group, 65, first: 41, step: 75)
+            markVectorWord(group, 66, first: 63, step: 75)
+            markVectorWord(group, 67, first: 10, step: 75)
+            markVectorWord(group, 68, first: 32, step: 75)
+            markVectorWord(group, 69, first: 54, step: 75)
+            markVectorWord(group, 70, first: 1, step: 75)
+            markVectorWord(group, 71, first: 23, step: 75)
+            markVectorWord(group, 72, first: 45, step: 75)
+            markVectorWord(group, 73, first: 67, step: 75)
+            markVectorWord(group, 74, first: 14, step: 75)
+            markVectorWord(group, 75, first: 36, step: 75)
+            markVectorWord(group, 76, first: 58, step: 75)
+            markVectorWord(group, 77, first: 5, step: 75)
+            markVectorWord(group, 78, first: 27, step: 75)
+            markVectorWord(group, 79, first: 49, step: 75)
+            markVectorWord(group, 80, first: 71, step: 75)
+            markVectorWord(group, 81, first: 18, step: 75)
+            markVectorWord(group, 82, first: 40, step: 75)
+            markVectorWord(group, 83, first: 62, step: 75)
+            markVectorWord(group, 84, first: 9, step: 75)
+            markVectorWord(group, 85, first: 31, step: 75)
+            markVectorWord(group, 86, first: 53, step: 75)
+            return 11136
+        case 77:
+            markVectorWord(group, 23, first: 19, step: 77)
+            markVectorWord(group, 24, first: 45, step: 77)
+            markVectorWord(group, 25, first: 71, step: 77)
+            markVectorWord(group, 26, first: 20, step: 77)
+            markVectorWord(group, 27, first: 46, step: 77)
+            markVectorWord(group, 28, first: 72, step: 77)
+            markVectorWord(group, 29, first: 21, step: 77)
+            markVectorWord(group, 30, first: 47, step: 77)
+            markVectorWord(group, 31, first: 73, step: 77)
+            markVectorWord(group, 32, first: 22, step: 77)
+            markVectorWord(group, 33, first: 48, step: 77)
+            markVectorWord(group, 34, first: 74, step: 77)
+            markVectorWord(group, 35, first: 23, step: 77)
+            markVectorWord(group, 36, first: 49, step: 77)
+            markVectorWord(group, 37, first: 75, step: 77)
+            markVectorWord(group, 38, first: 24, step: 77)
+            markVectorWord(group, 39, first: 50, step: 77)
+            markVectorWord(group, 40, first: 76, step: 77)
+            markVectorWord(group, 41, first: 25, step: 77)
+            markVectorWord(group, 42, first: 51, step: 77)
+            return 5504
+        case 79:
+            markVectorWord(group, 24, first: 47, step: 79)
+            markVectorWord(group, 25, first: 77, step: 79)
+            markVectorWord(group, 26, first: 28, step: 79)
+            markVectorWord(group, 27, first: 58, step: 79)
+            markVectorWord(group, 28, first: 9, step: 79)
+            markVectorWord(group, 29, first: 39, step: 79)
+            markVectorWord(group, 30, first: 69, step: 79)
+            markVectorWord(group, 31, first: 20, step: 79)
+            markVectorWord(group, 32, first: 50, step: 79)
+            markVectorWord(group, 33, first: 1, step: 79)
+            markVectorWord(group, 34, first: 31, step: 79)
+            markVectorWord(group, 35, first: 61, step: 79)
+            markVectorWord(group, 36, first: 12, step: 79)
+            markVectorWord(group, 37, first: 42, step: 79)
+            markVectorWord(group, 38, first: 72, step: 79)
+            markVectorWord(group, 39, first: 23, step: 79)
+            markVectorWord(group, 40, first: 53, step: 79)
+            markVectorWord(group, 41, first: 4, step: 79)
+            markVectorWord(group, 42, first: 34, step: 79)
+            markVectorWord(group, 43, first: 64, step: 79)
+            markVectorWord(group, 44, first: 15, step: 79)
+            markVectorWord(group, 45, first: 45, step: 79)
+            markVectorWord(group, 46, first: 75, step: 79)
+            markVectorWord(group, 47, first: 26, step: 79)
+            markVectorWord(group, 48, first: 56, step: 79)
+            markVectorWord(group, 49, first: 7, step: 79)
+            markVectorWord(group, 50, first: 37, step: 79)
+            markVectorWord(group, 51, first: 67, step: 79)
+            markVectorWord(group, 52, first: 18, step: 79)
+            markVectorWord(group, 53, first: 48, step: 79)
+            markVectorWord(group, 54, first: 78, step: 79)
+            markVectorWord(group, 55, first: 29, step: 79)
+            markVectorWord(group, 56, first: 59, step: 79)
+            markVectorWord(group, 57, first: 10, step: 79)
+            markVectorWord(group, 58, first: 40, step: 79)
+            markVectorWord(group, 59, first: 70, step: 79)
+            markVectorWord(group, 60, first: 21, step: 79)
+            markVectorWord(group, 61, first: 51, step: 79)
+            markVectorWord(group, 62, first: 2, step: 79)
+            markVectorWord(group, 63, first: 32, step: 79)
+            markVectorWord(group, 64, first: 62, step: 79)
+            markVectorWord(group, 65, first: 13, step: 79)
+            markVectorWord(group, 66, first: 43, step: 79)
+            markVectorWord(group, 67, first: 73, step: 79)
+            markVectorWord(group, 68, first: 24, step: 79)
+            markVectorWord(group, 69, first: 54, step: 79)
+            markVectorWord(group, 70, first: 5, step: 79)
+            markVectorWord(group, 71, first: 35, step: 79)
+            markVectorWord(group, 72, first: 65, step: 79)
+            markVectorWord(group, 73, first: 16, step: 79)
+            markVectorWord(group, 74, first: 46, step: 79)
+            markVectorWord(group, 75, first: 76, step: 79)
+            markVectorWord(group, 76, first: 27, step: 79)
+            markVectorWord(group, 77, first: 57, step: 79)
+            markVectorWord(group, 78, first: 8, step: 79)
+            markVectorWord(group, 79, first: 38, step: 79)
+            markVectorWord(group, 80, first: 68, step: 79)
+            markVectorWord(group, 81, first: 19, step: 79)
+            markVectorWord(group, 82, first: 49, step: 79)
+            return 10624
+        case 81:
+            markVectorWord(group, 25, first: 79, step: 81)
+            markVectorWord(group, 26, first: 32, step: 81)
+            markVectorWord(group, 27, first: 66, step: 81)
+            markVectorWord(group, 28, first: 19, step: 81)
+            markVectorWord(group, 29, first: 53, step: 81)
+            markVectorWord(group, 30, first: 6, step: 81)
+            markVectorWord(group, 31, first: 40, step: 81)
+            markVectorWord(group, 32, first: 74, step: 81)
+            markVectorWord(group, 33, first: 27, step: 81)
+            markVectorWord(group, 34, first: 61, step: 81)
+            markVectorWord(group, 35, first: 14, step: 81)
+            markVectorWord(group, 36, first: 48, step: 81)
+            markVectorWord(group, 37, first: 1, step: 81)
+            markVectorWord(group, 38, first: 35, step: 81)
+            markVectorWord(group, 39, first: 69, step: 81)
+            markVectorWord(group, 40, first: 22, step: 81)
+            markVectorWord(group, 41, first: 56, step: 81)
+            markVectorWord(group, 42, first: 9, step: 81)
+            markVectorWord(group, 43, first: 43, step: 81)
+            markVectorWord(group, 44, first: 77, step: 81)
+            markVectorWord(group, 45, first: 30, step: 81)
+            markVectorWord(group, 46, first: 64, step: 81)
+            markVectorWord(group, 47, first: 17, step: 81)
+            markVectorWord(group, 48, first: 51, step: 81)
+            markVectorWord(group, 49, first: 4, step: 81)
+            markVectorWord(group, 50, first: 38, step: 81)
+            markVectorWord(group, 51, first: 72, step: 81)
+            markVectorWord(group, 52, first: 25, step: 81)
+            markVectorWord(group, 53, first: 59, step: 81)
+            markVectorWord(group, 54, first: 12, step: 81)
+            markVectorWord(group, 55, first: 46, step: 81)
+            markVectorWord(group, 56, first: 80, step: 81)
+            markVectorWord(group, 57, first: 33, step: 81)
+            markVectorWord(group, 58, first: 67, step: 81)
+            markVectorWord(group, 59, first: 20, step: 81)
+            markVectorWord(group, 60, first: 54, step: 81)
+            markVectorWord(group, 61, first: 7, step: 81)
+            markVectorWord(group, 62, first: 41, step: 81)
+            markVectorWord(group, 63, first: 75, step: 81)
+            markVectorWord(group, 64, first: 28, step: 81)
+            markVectorWord(group, 65, first: 62, step: 81)
+            markVectorWord(group, 66, first: 15, step: 81)
+            markVectorWord(group, 67, first: 49, step: 81)
+            markVectorWord(group, 68, first: 2, step: 81)
+            markVectorWord(group, 69, first: 36, step: 81)
+            markVectorWord(group, 70, first: 70, step: 81)
+            markVectorWord(group, 71, first: 23, step: 81)
+            markVectorWord(group, 72, first: 57, step: 81)
+            markVectorWord(group, 73, first: 10, step: 81)
+            markVectorWord(group, 74, first: 44, step: 81)
+            markVectorWord(group, 75, first: 78, step: 81)
+            markVectorWord(group, 76, first: 31, step: 81)
+            markVectorWord(group, 77, first: 65, step: 81)
+            markVectorWord(group, 78, first: 18, step: 81)
+            markVectorWord(group, 79, first: 52, step: 81)
+            markVectorWord(group, 80, first: 5, step: 81)
+            markVectorWord(group, 81, first: 39, step: 81)
+            markVectorWord(group, 82, first: 73, step: 81)
+            markVectorWord(group, 83, first: 26, step: 81)
+            markVectorWord(group, 84, first: 60, step: 81)
+            markVectorWord(group, 85, first: 13, step: 81)
+            markVectorWord(group, 86, first: 47, step: 81)
+            return 11136
+        case 83:
+            markVectorWord(group, 26, first: 115, step: 83)
+            markVectorWord(group, 27, first: 70, step: 83)
+            markVectorWord(group, 28, first: 25, step: 83)
+            markVectorWord(group, 29, first: 63, step: 83)
+            markVectorWord(group, 30, first: 18, step: 83)
+            markVectorWord(group, 31, first: 56, step: 83)
+            markVectorWord(group, 32, first: 11, step: 83)
+            markVectorWord(group, 33, first: 49, step: 83)
+            markVectorWord(group, 34, first: 4, step: 83)
+            markVectorWord(group, 35, first: 42, step: 83)
+            markVectorWord(group, 36, first: 80, step: 83)
+            markVectorWord(group, 37, first: 35, step: 83)
+            markVectorWord(group, 38, first: 73, step: 83)
+            markVectorWord(group, 39, first: 28, step: 83)
+            markVectorWord(group, 40, first: 66, step: 83)
+            markVectorWord(group, 41, first: 21, step: 83)
+            markVectorWord(group, 42, first: 59, step: 83)
+            markVectorWord(group, 43, first: 14, step: 83)
+            markVectorWord(group, 44, first: 52, step: 83)
+            markVectorWord(group, 45, first: 7, step: 83)
+            markVectorWord(group, 46, first: 45, step: 83)
+            return 6016
+        case 85:
+            markVectorWord(group, 28, first: 27, step: 85)
+            markVectorWord(group, 29, first: 69, step: 85)
+            markVectorWord(group, 30, first: 26, step: 85)
+            markVectorWord(group, 31, first: 68, step: 85)
+            markVectorWord(group, 32, first: 25, step: 85)
+            markVectorWord(group, 33, first: 67, step: 85)
+            markVectorWord(group, 34, first: 24, step: 85)
+            markVectorWord(group, 35, first: 66, step: 85)
+            markVectorWord(group, 36, first: 23, step: 85)
+            markVectorWord(group, 37, first: 65, step: 85)
+            markVectorWord(group, 38, first: 22, step: 85)
+            markVectorWord(group, 39, first: 64, step: 85)
+            markVectorWord(group, 40, first: 21, step: 85)
+            markVectorWord(group, 41, first: 63, step: 85)
+            markVectorWord(group, 42, first: 20, step: 85)
+            markVectorWord(group, 43, first: 62, step: 85)
+            markVectorWord(group, 44, first: 19, step: 85)
+            markVectorWord(group, 45, first: 61, step: 85)
+            markVectorWord(group, 46, first: 18, step: 85)
+            markVectorWord(group, 47, first: 60, step: 85)
+            markVectorWord(group, 48, first: 17, step: 85)
+            markVectorWord(group, 49, first: 59, step: 85)
+            markVectorWord(group, 50, first: 16, step: 85)
+            markVectorWord(group, 51, first: 58, step: 85)
+            markVectorWord(group, 52, first: 15, step: 85)
+            markVectorWord(group, 53, first: 57, step: 85)
+            markVectorWord(group, 54, first: 14, step: 85)
+            markVectorWord(group, 55, first: 56, step: 85)
+            markVectorWord(group, 56, first: 13, step: 85)
+            markVectorWord(group, 57, first: 55, step: 85)
+            markVectorWord(group, 58, first: 12, step: 85)
+            markVectorWord(group, 59, first: 54, step: 85)
+            markVectorWord(group, 60, first: 11, step: 85)
+            markVectorWord(group, 61, first: 53, step: 85)
+            markVectorWord(group, 62, first: 10, step: 85)
+            markVectorWord(group, 63, first: 52, step: 85)
+            markVectorWord(group, 64, first: 9, step: 85)
+            markVectorWord(group, 65, first: 51, step: 85)
+            markVectorWord(group, 66, first: 8, step: 85)
+            markVectorWord(group, 67, first: 50, step: 85)
+            markVectorWord(group, 68, first: 7, step: 85)
+            markVectorWord(group, 69, first: 49, step: 85)
+            markVectorWord(group, 70, first: 6, step: 85)
+            markVectorWord(group, 71, first: 48, step: 85)
+            markVectorWord(group, 72, first: 5, step: 85)
+            markVectorWord(group, 73, first: 47, step: 85)
+            markVectorWord(group, 74, first: 4, step: 85)
+            markVectorWord(group, 75, first: 46, step: 85)
+            markVectorWord(group, 76, first: 3, step: 85)
+            markVectorWord(group, 77, first: 45, step: 85)
+            markVectorWord(group, 78, first: 2, step: 85)
+            markVectorWord(group, 79, first: 44, step: 85)
+            markVectorWord(group, 80, first: 1, step: 85)
+            markVectorWord(group, 81, first: 43, step: 85)
+            return 10496
+        case 87:
+            markVectorWord(group, 29, first: 71, step: 87)
+            markVectorWord(group, 30, first: 30, step: 87)
+            markVectorWord(group, 31, first: 76, step: 87)
+            markVectorWord(group, 32, first: 35, step: 87)
+            markVectorWord(group, 33, first: 81, step: 87)
+            markVectorWord(group, 34, first: 40, step: 87)
+            markVectorWord(group, 35, first: 86, step: 87)
+            markVectorWord(group, 36, first: 45, step: 87)
+            markVectorWord(group, 37, first: 4, step: 87)
+            markVectorWord(group, 38, first: 50, step: 87)
+            markVectorWord(group, 39, first: 9, step: 87)
+            markVectorWord(group, 40, first: 55, step: 87)
+            markVectorWord(group, 41, first: 14, step: 87)
+            markVectorWord(group, 42, first: 60, step: 87)
+            markVectorWord(group, 43, first: 19, step: 87)
+            markVectorWord(group, 44, first: 65, step: 87)
+            markVectorWord(group, 45, first: 24, step: 87)
+            markVectorWord(group, 46, first: 70, step: 87)
+            markVectorWord(group, 47, first: 29, step: 87)
+            markVectorWord(group, 48, first: 75, step: 87)
+            markVectorWord(group, 49, first: 34, step: 87)
+            markVectorWord(group, 50, first: 80, step: 87)
+            markVectorWord(group, 51, first: 39, step: 87)
+            markVectorWord(group, 52, first: 85, step: 87)
+            markVectorWord(group, 53, first: 44, step: 87)
+            markVectorWord(group, 54, first: 3, step: 87)
+            markVectorWord(group, 55, first: 49, step: 87)
+            markVectorWord(group, 56, first: 8, step: 87)
+            markVectorWord(group, 57, first: 54, step: 87)
+            markVectorWord(group, 58, first: 13, step: 87)
+            markVectorWord(group, 59, first: 59, step: 87)
+            markVectorWord(group, 60, first: 18, step: 87)
+            markVectorWord(group, 61, first: 64, step: 87)
+            markVectorWord(group, 62, first: 23, step: 87)
+            markVectorWord(group, 63, first: 69, step: 87)
+            markVectorWord(group, 64, first: 28, step: 87)
+            markVectorWord(group, 65, first: 74, step: 87)
+            markVectorWord(group, 66, first: 33, step: 87)
+            markVectorWord(group, 67, first: 79, step: 87)
+            markVectorWord(group, 68, first: 38, step: 87)
+            markVectorWord(group, 69, first: 84, step: 87)
+            markVectorWord(group, 70, first: 43, step: 87)
+            markVectorWord(group, 71, first: 2, step: 87)
+            markVectorWord(group, 72, first: 48, step: 87)
+            markVectorWord(group, 73, first: 7, step: 87)
+            markVectorWord(group, 74, first: 53, step: 87)
+            markVectorWord(group, 75, first: 12, step: 87)
+            markVectorWord(group, 76, first: 58, step: 87)
+            markVectorWord(group, 77, first: 17, step: 87)
+            markVectorWord(group, 78, first: 63, step: 87)
+            markVectorWord(group, 79, first: 22, step: 87)
+            markVectorWord(group, 80, first: 68, step: 87)
+            markVectorWord(group, 81, first: 27, step: 87)
+            markVectorWord(group, 82, first: 73, step: 87)
+            markVectorWord(group, 83, first: 32, step: 87)
+            markVectorWord(group, 84, first: 78, step: 87)
+            markVectorWord(group, 85, first: 37, step: 87)
+            markVectorWord(group, 86, first: 83, step: 87)
+            markVectorWord(group, 87, first: 42, step: 87)
+            markVectorWord(group, 88, first: 1, step: 87)
+            markVectorWord(group, 89, first: 47, step: 87)
+            markVectorWord(group, 90, first: 6, step: 87)
+            markVectorWord(group, 91, first: 52, step: 87)
+            markVectorWord(group, 92, first: 11, step: 87)
+            markVectorWord(group, 93, first: 57, step: 87)
+            markVectorWord(group, 94, first: 16, step: 87)
+            markVectorWord(group, 95, first: 62, step: 87)
+            markVectorWord(group, 96, first: 21, step: 87)
+            markVectorWord(group, 97, first: 67, step: 87)
+            markVectorWord(group, 98, first: 26, step: 87)
+            markVectorWord(group, 99, first: 72, step: 87)
+            markVectorWord(group, 100, first: 31, step: 87)
+            markVectorWord(group, 101, first: 77, step: 87)
+            markVectorWord(group, 102, first: 36, step: 87)
+            markVectorWord(group, 103, first: 82, step: 87)
+            markVectorWord(group, 104, first: 41, step: 87)
+            return 13440
+        case 89:
+            markVectorWord(group, 30, first: 119, step: 89)
+            markVectorWord(group, 31, first: 80, step: 89)
+            markVectorWord(group, 32, first: 41, step: 89)
+            markVectorWord(group, 33, first: 2, step: 89)
+            markVectorWord(group, 34, first: 52, step: 89)
+            markVectorWord(group, 35, first: 13, step: 89)
+            markVectorWord(group, 36, first: 63, step: 89)
+            markVectorWord(group, 37, first: 24, step: 89)
+            markVectorWord(group, 38, first: 74, step: 89)
+            markVectorWord(group, 39, first: 35, step: 89)
+            markVectorWord(group, 40, first: 85, step: 89)
+            markVectorWord(group, 41, first: 46, step: 89)
+            markVectorWord(group, 42, first: 7, step: 89)
+            markVectorWord(group, 43, first: 57, step: 89)
+            markVectorWord(group, 44, first: 18, step: 89)
+            markVectorWord(group, 45, first: 68, step: 89)
+            markVectorWord(group, 46, first: 29, step: 89)
+            markVectorWord(group, 47, first: 79, step: 89)
+            markVectorWord(group, 48, first: 40, step: 89)
+            markVectorWord(group, 49, first: 1, step: 89)
+            markVectorWord(group, 50, first: 51, step: 89)
+            markVectorWord(group, 51, first: 12, step: 89)
+            markVectorWord(group, 52, first: 62, step: 89)
+            markVectorWord(group, 53, first: 23, step: 89)
+            markVectorWord(group, 54, first: 73, step: 89)
+            markVectorWord(group, 55, first: 34, step: 89)
+            markVectorWord(group, 56, first: 84, step: 89)
+            markVectorWord(group, 57, first: 45, step: 89)
+            markVectorWord(group, 58, first: 6, step: 89)
+            markVectorWord(group, 59, first: 56, step: 89)
+            markVectorWord(group, 60, first: 17, step: 89)
+            markVectorWord(group, 61, first: 67, step: 89)
+            markVectorWord(group, 62, first: 28, step: 89)
+            markVectorWord(group, 63, first: 78, step: 89)
+            markVectorWord(group, 64, first: 39, step: 89)
+            return 8320
+        case 91:
+            markVectorWord(group, 32, first: 43, step: 91)
+            markVectorWord(group, 33, first: 6, step: 91)
+            markVectorWord(group, 34, first: 60, step: 91)
+            markVectorWord(group, 35, first: 23, step: 91)
+            markVectorWord(group, 36, first: 77, step: 91)
+            markVectorWord(group, 37, first: 40, step: 91)
+            markVectorWord(group, 38, first: 3, step: 91)
+            markVectorWord(group, 39, first: 57, step: 91)
+            markVectorWord(group, 40, first: 20, step: 91)
+            markVectorWord(group, 41, first: 74, step: 91)
+            markVectorWord(group, 42, first: 37, step: 91)
+            return 5504
+        case 93:
+            markVectorWord(group, 33, first: 99, step: 93)
+            markVectorWord(group, 34, first: 64, step: 93)
+            markVectorWord(group, 35, first: 29, step: 93)
+            markVectorWord(group, 36, first: 87, step: 93)
+            markVectorWord(group, 37, first: 52, step: 93)
+            markVectorWord(group, 38, first: 17, step: 93)
+            markVectorWord(group, 39, first: 75, step: 93)
+            markVectorWord(group, 40, first: 40, step: 93)
+            markVectorWord(group, 41, first: 5, step: 93)
+            markVectorWord(group, 42, first: 63, step: 93)
+            markVectorWord(group, 43, first: 28, step: 93)
+            markVectorWord(group, 44, first: 86, step: 93)
+            markVectorWord(group, 45, first: 51, step: 93)
+            markVectorWord(group, 46, first: 16, step: 93)
+            markVectorWord(group, 47, first: 74, step: 93)
+            markVectorWord(group, 48, first: 39, step: 93)
+            markVectorWord(group, 49, first: 4, step: 93)
+            markVectorWord(group, 50, first: 62, step: 93)
+            markVectorWord(group, 51, first: 27, step: 93)
+            markVectorWord(group, 52, first: 85, step: 93)
+            markVectorWord(group, 53, first: 50, step: 93)
+            markVectorWord(group, 54, first: 15, step: 93)
+            markVectorWord(group, 55, first: 73, step: 93)
+            markVectorWord(group, 56, first: 38, step: 93)
+            markVectorWord(group, 57, first: 3, step: 93)
+            markVectorWord(group, 58, first: 61, step: 93)
+            markVectorWord(group, 59, first: 26, step: 93)
+            markVectorWord(group, 60, first: 84, step: 93)
+            markVectorWord(group, 61, first: 49, step: 93)
+            markVectorWord(group, 62, first: 14, step: 93)
+            markVectorWord(group, 63, first: 72, step: 93)
+            markVectorWord(group, 64, first: 37, step: 93)
+            markVectorWord(group, 65, first: 2, step: 93)
+            markVectorWord(group, 66, first: 60, step: 93)
+            markVectorWord(group, 67, first: 25, step: 93)
+            markVectorWord(group, 68, first: 83, step: 93)
+            markVectorWord(group, 69, first: 48, step: 93)
+            markVectorWord(group, 70, first: 13, step: 93)
+            markVectorWord(group, 71, first: 71, step: 93)
+            markVectorWord(group, 72, first: 36, step: 93)
+            markVectorWord(group, 73, first: 1, step: 93)
+            markVectorWord(group, 74, first: 59, step: 93)
+            markVectorWord(group, 75, first: 24, step: 93)
+            markVectorWord(group, 76, first: 82, step: 93)
+            markVectorWord(group, 77, first: 47, step: 93)
+            markVectorWord(group, 78, first: 12, step: 93)
+            markVectorWord(group, 79, first: 70, step: 93)
+            markVectorWord(group, 80, first: 35, step: 93)
+            return 10368
+        case 95:
+            markVectorWord(group, 35, first: 31, step: 95)
+            markVectorWord(group, 36, first: 93, step: 95)
+            markVectorWord(group, 37, first: 60, step: 95)
+            markVectorWord(group, 38, first: 27, step: 95)
+            markVectorWord(group, 39, first: 89, step: 95)
+            markVectorWord(group, 40, first: 56, step: 95)
+            markVectorWord(group, 41, first: 23, step: 95)
+            markVectorWord(group, 42, first: 85, step: 95)
+            markVectorWord(group, 43, first: 52, step: 95)
+            markVectorWord(group, 44, first: 19, step: 95)
+            markVectorWord(group, 45, first: 81, step: 95)
+            markVectorWord(group, 46, first: 48, step: 95)
+            markVectorWord(group, 47, first: 15, step: 95)
+            markVectorWord(group, 48, first: 77, step: 95)
+            markVectorWord(group, 49, first: 44, step: 95)
+            markVectorWord(group, 50, first: 11, step: 95)
+            markVectorWord(group, 51, first: 73, step: 95)
+            markVectorWord(group, 52, first: 40, step: 95)
+            markVectorWord(group, 53, first: 7, step: 95)
+            markVectorWord(group, 54, first: 69, step: 95)
+            markVectorWord(group, 55, first: 36, step: 95)
+            markVectorWord(group, 56, first: 3, step: 95)
+            markVectorWord(group, 57, first: 65, step: 95)
+            markVectorWord(group, 58, first: 32, step: 95)
+            markVectorWord(group, 59, first: 94, step: 95)
+            markVectorWord(group, 60, first: 61, step: 95)
+            markVectorWord(group, 61, first: 28, step: 95)
+            markVectorWord(group, 62, first: 90, step: 95)
+            markVectorWord(group, 63, first: 57, step: 95)
+            markVectorWord(group, 64, first: 24, step: 95)
+            markVectorWord(group, 65, first: 86, step: 95)
+            markVectorWord(group, 66, first: 53, step: 95)
+            markVectorWord(group, 67, first: 20, step: 95)
+            markVectorWord(group, 68, first: 82, step: 95)
+            markVectorWord(group, 69, first: 49, step: 95)
+            markVectorWord(group, 70, first: 16, step: 95)
+            markVectorWord(group, 71, first: 78, step: 95)
+            markVectorWord(group, 72, first: 45, step: 95)
+            markVectorWord(group, 73, first: 12, step: 95)
+            markVectorWord(group, 74, first: 74, step: 95)
+            markVectorWord(group, 75, first: 41, step: 95)
+            markVectorWord(group, 76, first: 8, step: 95)
+            markVectorWord(group, 77, first: 70, step: 95)
+            markVectorWord(group, 78, first: 37, step: 95)
+            markVectorWord(group, 79, first: 4, step: 95)
+            markVectorWord(group, 80, first: 66, step: 95)
+            markVectorWord(group, 81, first: 33, step: 95)
+            return 10496
+        case 97:
+            markVectorWord(group, 36, first: 95, step: 97)
+            markVectorWord(group, 37, first: 64, step: 97)
+            markVectorWord(group, 38, first: 33, step: 97)
+            markVectorWord(group, 39, first: 2, step: 97)
+            markVectorWord(group, 40, first: 68, step: 97)
+            markVectorWord(group, 41, first: 37, step: 97)
+            markVectorWord(group, 42, first: 6, step: 97)
+            markVectorWord(group, 43, first: 72, step: 97)
+            markVectorWord(group, 44, first: 41, step: 97)
+            markVectorWord(group, 45, first: 10, step: 97)
+            markVectorWord(group, 46, first: 76, step: 97)
+            markVectorWord(group, 47, first: 45, step: 97)
+            markVectorWord(group, 48, first: 14, step: 97)
+            markVectorWord(group, 49, first: 80, step: 97)
+            markVectorWord(group, 50, first: 49, step: 97)
+            markVectorWord(group, 51, first: 18, step: 97)
+            markVectorWord(group, 52, first: 84, step: 97)
+            markVectorWord(group, 53, first: 53, step: 97)
+            markVectorWord(group, 54, first: 22, step: 97)
+            markVectorWord(group, 55, first: 88, step: 97)
+            markVectorWord(group, 56, first: 57, step: 97)
+            markVectorWord(group, 57, first: 26, step: 97)
+            markVectorWord(group, 58, first: 92, step: 97)
+            markVectorWord(group, 59, first: 61, step: 97)
+            markVectorWord(group, 60, first: 30, step: 97)
+            markVectorWord(group, 61, first: 96, step: 97)
+            markVectorWord(group, 62, first: 65, step: 97)
+            markVectorWord(group, 63, first: 34, step: 97)
+            markVectorWord(group, 64, first: 3, step: 97)
+            markVectorWord(group, 65, first: 69, step: 97)
+            markVectorWord(group, 66, first: 38, step: 97)
+            markVectorWord(group, 67, first: 7, step: 97)
+            markVectorWord(group, 68, first: 73, step: 97)
+            markVectorWord(group, 69, first: 42, step: 97)
+            markVectorWord(group, 70, first: 11, step: 97)
+            markVectorWord(group, 71, first: 77, step: 97)
+            markVectorWord(group, 72, first: 46, step: 97)
+            markVectorWord(group, 73, first: 15, step: 97)
+            markVectorWord(group, 74, first: 81, step: 97)
+            markVectorWord(group, 75, first: 50, step: 97)
+            markVectorWord(group, 76, first: 19, step: 97)
+            markVectorWord(group, 77, first: 85, step: 97)
+            markVectorWord(group, 78, first: 54, step: 97)
+            markVectorWord(group, 79, first: 23, step: 97)
+            markVectorWord(group, 80, first: 89, step: 97)
+            markVectorWord(group, 81, first: 58, step: 97)
+            markVectorWord(group, 82, first: 27, step: 97)
+            markVectorWord(group, 83, first: 93, step: 97)
+            markVectorWord(group, 84, first: 62, step: 97)
+            markVectorWord(group, 85, first: 31, step: 97)
+            return 11008
+        case 99:
+            markVectorWord(group, 38, first: 35, step: 99)
+            markVectorWord(group, 39, first: 6, step: 99)
+            markVectorWord(group, 40, first: 76, step: 99)
+            markVectorWord(group, 41, first: 47, step: 99)
+            markVectorWord(group, 42, first: 18, step: 99)
+            markVectorWord(group, 43, first: 88, step: 99)
+            markVectorWord(group, 44, first: 59, step: 99)
+            markVectorWord(group, 45, first: 30, step: 99)
+            markVectorWord(group, 46, first: 1, step: 99)
+            markVectorWord(group, 47, first: 71, step: 99)
+            markVectorWord(group, 48, first: 42, step: 99)
+            markVectorWord(group, 49, first: 13, step: 99)
+            markVectorWord(group, 50, first: 83, step: 99)
+            markVectorWord(group, 51, first: 54, step: 99)
+            markVectorWord(group, 52, first: 25, step: 99)
+            markVectorWord(group, 53, first: 95, step: 99)
+            markVectorWord(group, 54, first: 66, step: 99)
+            markVectorWord(group, 55, first: 37, step: 99)
+            markVectorWord(group, 56, first: 8, step: 99)
+            markVectorWord(group, 57, first: 78, step: 99)
+            markVectorWord(group, 58, first: 49, step: 99)
+            markVectorWord(group, 59, first: 20, step: 99)
+            markVectorWord(group, 60, first: 90, step: 99)
+            markVectorWord(group, 61, first: 61, step: 99)
+            markVectorWord(group, 62, first: 32, step: 99)
+            markVectorWord(group, 63, first: 3, step: 99)
+            markVectorWord(group, 64, first: 73, step: 99)
+            markVectorWord(group, 65, first: 44, step: 99)
+            markVectorWord(group, 66, first: 15, step: 99)
+            markVectorWord(group, 67, first: 85, step: 99)
+            markVectorWord(group, 68, first: 56, step: 99)
+            markVectorWord(group, 69, first: 27, step: 99)
+            markVectorWord(group, 70, first: 97, step: 99)
+            markVectorWord(group, 71, first: 68, step: 99)
+            markVectorWord(group, 72, first: 39, step: 99)
+            markVectorWord(group, 73, first: 10, step: 99)
+            markVectorWord(group, 74, first: 80, step: 99)
+            markVectorWord(group, 75, first: 51, step: 99)
+            markVectorWord(group, 76, first: 22, step: 99)
+            markVectorWord(group, 77, first: 92, step: 99)
+            markVectorWord(group, 78, first: 63, step: 99)
+            markVectorWord(group, 79, first: 34, step: 99)
+            markVectorWord(group, 80, first: 5, step: 99)
+            markVectorWord(group, 81, first: 75, step: 99)
+            markVectorWord(group, 82, first: 46, step: 99)
+            markVectorWord(group, 83, first: 17, step: 99)
+            markVectorWord(group, 84, first: 87, step: 99)
+            markVectorWord(group, 85, first: 58, step: 99)
+            markVectorWord(group, 86, first: 29, step: 99)
+            return 11136
+        case 101:
+            markVectorWord(group, 39, first: 107, step: 101)
+            markVectorWord(group, 40, first: 80, step: 101)
+            markVectorWord(group, 41, first: 53, step: 101)
+            markVectorWord(group, 42, first: 26, step: 101)
+            markVectorWord(group, 43, first: 100, step: 101)
+            markVectorWord(group, 44, first: 73, step: 101)
+            markVectorWord(group, 45, first: 46, step: 101)
+            markVectorWord(group, 46, first: 19, step: 101)
+            markVectorWord(group, 47, first: 93, step: 101)
+            markVectorWord(group, 48, first: 66, step: 101)
+            markVectorWord(group, 49, first: 39, step: 101)
+            markVectorWord(group, 50, first: 12, step: 101)
+            markVectorWord(group, 51, first: 86, step: 101)
+            markVectorWord(group, 52, first: 59, step: 101)
+            markVectorWord(group, 53, first: 32, step: 101)
+            markVectorWord(group, 54, first: 5, step: 101)
+            markVectorWord(group, 55, first: 79, step: 101)
+            markVectorWord(group, 56, first: 52, step: 101)
+            markVectorWord(group, 57, first: 25, step: 101)
+            markVectorWord(group, 58, first: 99, step: 101)
+            markVectorWord(group, 59, first: 72, step: 101)
+            markVectorWord(group, 60, first: 45, step: 101)
+            markVectorWord(group, 61, first: 18, step: 101)
+            markVectorWord(group, 62, first: 92, step: 101)
+            markVectorWord(group, 63, first: 65, step: 101)
+            markVectorWord(group, 64, first: 38, step: 101)
+            markVectorWord(group, 65, first: 11, step: 101)
+            markVectorWord(group, 66, first: 85, step: 101)
+            markVectorWord(group, 67, first: 58, step: 101)
+            markVectorWord(group, 68, first: 31, step: 101)
+            markVectorWord(group, 69, first: 4, step: 101)
+            markVectorWord(group, 70, first: 78, step: 101)
+            markVectorWord(group, 71, first: 51, step: 101)
+            markVectorWord(group, 72, first: 24, step: 101)
+            markVectorWord(group, 73, first: 98, step: 101)
+            markVectorWord(group, 74, first: 71, step: 101)
+            markVectorWord(group, 75, first: 44, step: 101)
+            markVectorWord(group, 76, first: 17, step: 101)
+            markVectorWord(group, 77, first: 91, step: 101)
+            markVectorWord(group, 78, first: 64, step: 101)
+            markVectorWord(group, 79, first: 37, step: 101)
+            markVectorWord(group, 80, first: 10, step: 101)
+            markVectorWord(group, 81, first: 84, step: 101)
+            markVectorWord(group, 82, first: 57, step: 101)
+            markVectorWord(group, 83, first: 30, step: 101)
+            markVectorWord(group, 84, first: 3, step: 101)
+            markVectorWord(group, 85, first: 77, step: 101)
+            markVectorWord(group, 86, first: 50, step: 101)
+            markVectorWord(group, 87, first: 23, step: 101)
+            markVectorWord(group, 88, first: 97, step: 101)
+            markVectorWord(group, 89, first: 70, step: 101)
+            markVectorWord(group, 90, first: 43, step: 101)
+            markVectorWord(group, 91, first: 16, step: 101)
+            markVectorWord(group, 92, first: 90, step: 101)
+            markVectorWord(group, 93, first: 63, step: 101)
+            markVectorWord(group, 94, first: 36, step: 101)
+            markVectorWord(group, 95, first: 9, step: 101)
+            markVectorWord(group, 96, first: 83, step: 101)
+            markVectorWord(group, 97, first: 56, step: 101)
+            markVectorWord(group, 98, first: 29, step: 101)
+            markVectorWord(group, 99, first: 2, step: 101)
+            markVectorWord(group, 100, first: 76, step: 101)
+            markVectorWord(group, 101, first: 49, step: 101)
+            markVectorWord(group, 102, first: 22, step: 101)
+            markVectorWord(group, 103, first: 96, step: 101)
+            markVectorWord(group, 104, first: 69, step: 101)
+            markVectorWord(group, 105, first: 42, step: 101)
+            markVectorWord(group, 106, first: 15, step: 101)
+            markVectorWord(group, 107, first: 89, step: 101)
+            markVectorWord(group, 108, first: 62, step: 101)
+            markVectorWord(group, 109, first: 35, step: 101)
+            markVectorWord(group, 110, first: 8, step: 101)
+            markVectorWord(group, 111, first: 82, step: 101)
+            markVectorWord(group, 112, first: 55, step: 101)
+            markVectorWord(group, 113, first: 28, step: 101)
+            markVectorWord(group, 114, first: 1, step: 101)
+            markVectorWord(group, 115, first: 75, step: 101)
+            markVectorWord(group, 116, first: 48, step: 101)
+            markVectorWord(group, 117, first: 21, step: 101)
+            markVectorWord(group, 118, first: 95, step: 101)
+            markVectorWord(group, 119, first: 68, step: 101)
+            markVectorWord(group, 120, first: 41, step: 101)
+            markVectorWord(group, 121, first: 14, step: 101)
+            markVectorWord(group, 122, first: 88, step: 101)
+            markVectorWord(group, 123, first: 61, step: 101)
+            markVectorWord(group, 124, first: 34, step: 101)
+            markVectorWord(group, 125, first: 7, step: 101)
+            markVectorWord(group, 126, first: 81, step: 101)
+            markVectorWord(group, 127, first: 54, step: 101)
+            markVectorWord(group, 128, first: 27, step: 101)
+            return 16512
+        case 103:
+            markVectorWord(group, 41, first: 55, step: 103)
+            markVectorWord(group, 42, first: 30, step: 103)
+            markVectorWord(group, 43, first: 5, step: 103)
+            markVectorWord(group, 44, first: 83, step: 103)
+            markVectorWord(group, 45, first: 58, step: 103)
+            markVectorWord(group, 46, first: 33, step: 103)
+            markVectorWord(group, 47, first: 8, step: 103)
+            markVectorWord(group, 48, first: 86, step: 103)
+            markVectorWord(group, 49, first: 61, step: 103)
+            markVectorWord(group, 50, first: 36, step: 103)
+            markVectorWord(group, 51, first: 11, step: 103)
+            markVectorWord(group, 52, first: 89, step: 103)
+            markVectorWord(group, 53, first: 64, step: 103)
+            markVectorWord(group, 54, first: 39, step: 103)
+            markVectorWord(group, 55, first: 14, step: 103)
+            markVectorWord(group, 56, first: 92, step: 103)
+            markVectorWord(group, 57, first: 67, step: 103)
+            markVectorWord(group, 58, first: 42, step: 103)
+            markVectorWord(group, 59, first: 17, step: 103)
+            markVectorWord(group, 60, first: 95, step: 103)
+            markVectorWord(group, 61, first: 70, step: 103)
+            markVectorWord(group, 62, first: 45, step: 103)
+            markVectorWord(group, 63, first: 20, step: 103)
+            markVectorWord(group, 64, first: 98, step: 103)
+            markVectorWord(group, 65, first: 73, step: 103)
+            markVectorWord(group, 66, first: 48, step: 103)
+            markVectorWord(group, 67, first: 23, step: 103)
+            markVectorWord(group, 68, first: 101, step: 103)
+            markVectorWord(group, 69, first: 76, step: 103)
+            markVectorWord(group, 70, first: 51, step: 103)
+            markVectorWord(group, 71, first: 26, step: 103)
+            markVectorWord(group, 72, first: 1, step: 103)
+            markVectorWord(group, 73, first: 79, step: 103)
+            markVectorWord(group, 74, first: 54, step: 103)
+            markVectorWord(group, 75, first: 29, step: 103)
+            markVectorWord(group, 76, first: 4, step: 103)
+            markVectorWord(group, 77, first: 82, step: 103)
+            markVectorWord(group, 78, first: 57, step: 103)
+            markVectorWord(group, 79, first: 32, step: 103)
+            markVectorWord(group, 80, first: 7, step: 103)
+            markVectorWord(group, 81, first: 85, step: 103)
+            markVectorWord(group, 82, first: 60, step: 103)
+            markVectorWord(group, 83, first: 35, step: 103)
+            markVectorWord(group, 84, first: 10, step: 103)
+            markVectorWord(group, 85, first: 88, step: 103)
+            markVectorWord(group, 86, first: 63, step: 103)
+            markVectorWord(group, 87, first: 38, step: 103)
+            markVectorWord(group, 88, first: 13, step: 103)
+            markVectorWord(group, 89, first: 91, step: 103)
+            markVectorWord(group, 90, first: 66, step: 103)
+            markVectorWord(group, 91, first: 41, step: 103)
+            markVectorWord(group, 92, first: 16, step: 103)
+            markVectorWord(group, 93, first: 94, step: 103)
+            markVectorWord(group, 94, first: 69, step: 103)
+            markVectorWord(group, 95, first: 44, step: 103)
+            markVectorWord(group, 96, first: 19, step: 103)
+            markVectorWord(group, 97, first: 97, step: 103)
+            markVectorWord(group, 98, first: 72, step: 103)
+            markVectorWord(group, 99, first: 47, step: 103)
+            markVectorWord(group, 100, first: 22, step: 103)
+            markVectorWord(group, 101, first: 100, step: 103)
+            markVectorWord(group, 102, first: 75, step: 103)
+            markVectorWord(group, 103, first: 50, step: 103)
+            markVectorWord(group, 104, first: 25, step: 103)
+            return 13440
+        case 105:
+            markVectorWord(group, 43, first: 7, step: 105)
+            markVectorWord(group, 44, first: 89, step: 105)
+            markVectorWord(group, 45, first: 66, step: 105)
+            markVectorWord(group, 46, first: 43, step: 105)
+            markVectorWord(group, 47, first: 20, step: 105)
+            markVectorWord(group, 48, first: 102, step: 105)
+            markVectorWord(group, 49, first: 79, step: 105)
+            markVectorWord(group, 50, first: 56, step: 105)
+            markVectorWord(group, 51, first: 33, step: 105)
+            markVectorWord(group, 52, first: 10, step: 105)
+            markVectorWord(group, 53, first: 92, step: 105)
+            markVectorWord(group, 54, first: 69, step: 105)
+            markVectorWord(group, 55, first: 46, step: 105)
+            markVectorWord(group, 56, first: 23, step: 105)
+            return 7296
+        case 107:
+            markVectorWord(group, 44, first: 91, step: 107)
+            markVectorWord(group, 45, first: 70, step: 107)
+            markVectorWord(group, 46, first: 49, step: 107)
+            markVectorWord(group, 47, first: 28, step: 107)
+            markVectorWord(group, 48, first: 7, step: 107)
+            markVectorWord(group, 49, first: 93, step: 107)
+            markVectorWord(group, 50, first: 72, step: 107)
+            markVectorWord(group, 51, first: 51, step: 107)
+            markVectorWord(group, 52, first: 30, step: 107)
+            markVectorWord(group, 53, first: 9, step: 107)
+            markVectorWord(group, 54, first: 95, step: 107)
+            markVectorWord(group, 55, first: 74, step: 107)
+            markVectorWord(group, 56, first: 53, step: 107)
+            markVectorWord(group, 57, first: 32, step: 107)
+            markVectorWord(group, 58, first: 11, step: 107)
+            markVectorWord(group, 59, first: 97, step: 107)
+            markVectorWord(group, 60, first: 76, step: 107)
+            markVectorWord(group, 61, first: 55, step: 107)
+            markVectorWord(group, 62, first: 34, step: 107)
+            markVectorWord(group, 63, first: 13, step: 107)
+            markVectorWord(group, 64, first: 99, step: 107)
+            markVectorWord(group, 65, first: 78, step: 107)
+            markVectorWord(group, 66, first: 57, step: 107)
+            markVectorWord(group, 67, first: 36, step: 107)
+            markVectorWord(group, 68, first: 15, step: 107)
+            markVectorWord(group, 69, first: 101, step: 107)
+            markVectorWord(group, 70, first: 80, step: 107)
+            markVectorWord(group, 71, first: 59, step: 107)
+            markVectorWord(group, 72, first: 38, step: 107)
+            markVectorWord(group, 73, first: 17, step: 107)
+            markVectorWord(group, 74, first: 103, step: 107)
+            markVectorWord(group, 75, first: 82, step: 107)
+            markVectorWord(group, 76, first: 61, step: 107)
+            markVectorWord(group, 77, first: 40, step: 107)
+            markVectorWord(group, 78, first: 19, step: 107)
+            markVectorWord(group, 79, first: 105, step: 107)
+            markVectorWord(group, 80, first: 84, step: 107)
+            markVectorWord(group, 81, first: 63, step: 107)
+            markVectorWord(group, 82, first: 42, step: 107)
+            markVectorWord(group, 83, first: 21, step: 107)
+            return 10752
+        case 109:
+            markVectorWord(group, 46, first: 51, step: 109)
+            markVectorWord(group, 47, first: 32, step: 109)
+            markVectorWord(group, 48, first: 13, step: 109)
+            markVectorWord(group, 49, first: 103, step: 109)
+            markVectorWord(group, 50, first: 84, step: 109)
+            markVectorWord(group, 51, first: 65, step: 109)
+            markVectorWord(group, 52, first: 46, step: 109)
+            markVectorWord(group, 53, first: 27, step: 109)
+            markVectorWord(group, 54, first: 8, step: 109)
+            markVectorWord(group, 55, first: 98, step: 109)
+            markVectorWord(group, 56, first: 79, step: 109)
+            markVectorWord(group, 57, first: 60, step: 109)
+            markVectorWord(group, 58, first: 41, step: 109)
+            markVectorWord(group, 59, first: 22, step: 109)
+            markVectorWord(group, 60, first: 3, step: 109)
+            markVectorWord(group, 61, first: 93, step: 109)
+            markVectorWord(group, 62, first: 74, step: 109)
+            markVectorWord(group, 63, first: 55, step: 109)
+            markVectorWord(group, 64, first: 36, step: 109)
+            markVectorWord(group, 65, first: 17, step: 109)
+            markVectorWord(group, 66, first: 107, step: 109)
+            markVectorWord(group, 67, first: 88, step: 109)
+            markVectorWord(group, 68, first: 69, step: 109)
+            markVectorWord(group, 69, first: 50, step: 109)
+            markVectorWord(group, 70, first: 31, step: 109)
+            markVectorWord(group, 71, first: 12, step: 109)
+            markVectorWord(group, 72, first: 102, step: 109)
+            markVectorWord(group, 73, first: 83, step: 109)
+            markVectorWord(group, 74, first: 64, step: 109)
+            markVectorWord(group, 75, first: 45, step: 109)
+            markVectorWord(group, 76, first: 26, step: 109)
+            markVectorWord(group, 77, first: 7, step: 109)
+            markVectorWord(group, 78, first: 97, step: 109)
+            markVectorWord(group, 79, first: 78, step: 109)
+            markVectorWord(group, 80, first: 59, step: 109)
+            markVectorWord(group, 81, first: 40, step: 109)
+            markVectorWord(group, 82, first: 21, step: 109)
+            markVectorWord(group, 83, first: 2, step: 109)
+            markVectorWord(group, 84, first: 92, step: 109)
+            markVectorWord(group, 85, first: 73, step: 109)
+            markVectorWord(group, 86, first: 54, step: 109)
+            markVectorWord(group, 87, first: 35, step: 109)
+            markVectorWord(group, 88, first: 16, step: 109)
+            markVectorWord(group, 89, first: 106, step: 109)
+            markVectorWord(group, 90, first: 87, step: 109)
+            markVectorWord(group, 91, first: 68, step: 109)
+            markVectorWord(group, 92, first: 49, step: 109)
+            markVectorWord(group, 93, first: 30, step: 109)
+            markVectorWord(group, 94, first: 11, step: 109)
+            markVectorWord(group, 95, first: 101, step: 109)
+            markVectorWord(group, 96, first: 82, step: 109)
+            markVectorWord(group, 97, first: 63, step: 109)
+            markVectorWord(group, 98, first: 44, step: 109)
+            markVectorWord(group, 99, first: 25, step: 109)
+            markVectorWord(group, 100, first: 6, step: 109)
+            markVectorWord(group, 101, first: 96, step: 109)
+            markVectorWord(group, 102, first: 77, step: 109)
+            markVectorWord(group, 103, first: 58, step: 109)
+            markVectorWord(group, 104, first: 39, step: 109)
+            markVectorWord(group, 105, first: 20, step: 109)
+            markVectorWord(group, 106, first: 1, step: 109)
+            markVectorWord(group, 107, first: 91, step: 109)
+            markVectorWord(group, 108, first: 72, step: 109)
+            markVectorWord(group, 109, first: 53, step: 109)
+            markVectorWord(group, 110, first: 34, step: 109)
+            markVectorWord(group, 111, first: 15, step: 109)
+            markVectorWord(group, 112, first: 105, step: 109)
+            markVectorWord(group, 113, first: 86, step: 109)
+            markVectorWord(group, 114, first: 67, step: 109)
+            markVectorWord(group, 115, first: 48, step: 109)
+            markVectorWord(group, 116, first: 29, step: 109)
+            markVectorWord(group, 117, first: 10, step: 109)
+            markVectorWord(group, 118, first: 100, step: 109)
+            markVectorWord(group, 119, first: 81, step: 109)
+            markVectorWord(group, 120, first: 62, step: 109)
+            markVectorWord(group, 121, first: 43, step: 109)
+            markVectorWord(group, 122, first: 24, step: 109)
+            markVectorWord(group, 123, first: 5, step: 109)
+            markVectorWord(group, 124, first: 95, step: 109)
+            markVectorWord(group, 125, first: 76, step: 109)
+            markVectorWord(group, 126, first: 57, step: 109)
+            markVectorWord(group, 127, first: 38, step: 109)
+            markVectorWord(group, 128, first: 19, step: 109)
+            return 16512
+        case 111:
+            markVectorWord(group, 48, first: 15, step: 111)
+            markVectorWord(group, 49, first: 109, step: 111)
+            markVectorWord(group, 50, first: 92, step: 111)
+            markVectorWord(group, 51, first: 75, step: 111)
+            markVectorWord(group, 52, first: 58, step: 111)
+            markVectorWord(group, 53, first: 41, step: 111)
+            markVectorWord(group, 54, first: 24, step: 111)
+            markVectorWord(group, 55, first: 7, step: 111)
+            markVectorWord(group, 56, first: 101, step: 111)
+            markVectorWord(group, 57, first: 84, step: 111)
+            markVectorWord(group, 58, first: 67, step: 111)
+            markVectorWord(group, 59, first: 50, step: 111)
+            markVectorWord(group, 60, first: 33, step: 111)
+            markVectorWord(group, 61, first: 16, step: 111)
+            markVectorWord(group, 62, first: 110, step: 111)
+            markVectorWord(group, 63, first: 93, step: 111)
+            markVectorWord(group, 64, first: 76, step: 111)
+            markVectorWord(group, 65, first: 59, step: 111)
+            markVectorWord(group, 66, first: 42, step: 111)
+            markVectorWord(group, 67, first: 25, step: 111)
+            markVectorWord(group, 68, first: 8, step: 111)
+            markVectorWord(group, 69, first: 102, step: 111)
+            markVectorWord(group, 70, first: 85, step: 111)
+            markVectorWord(group, 71, first: 68, step: 111)
+            markVectorWord(group, 72, first: 51, step: 111)
+            markVectorWord(group, 73, first: 34, step: 111)
+            markVectorWord(group, 74, first: 17, step: 111)
+            return 9600
+        default:
+            preconditionFailure("Vector-dense marking requires an odd factor from 65 to 111")
+        }
+        // END GENERATED START 128
+    }
+
+    #if !arch(arm64)
+    /// Marks the multiples of p in the first `chunks` chunks of a group, fewer than p,
+    /// from the last of those chunks down.
+    private func markWideTail(of p: Int, at offset: Int, chunks: Int) {
+        let group = UnsafeMutableRawPointer(storage) + offset
+        // BEGIN GENERATED TAIL 256
+        switch p {
+        case 3:
+            switch chunks {
+            case 2: markWideWord(group, 1, first: 2, 1, 0, 2, step: 3); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 2, 1, 0, step: 3)
+            default: break
+            }
+        case 5:
+            switch chunks {
+            case 4: markWideWord(group, 3, first: 2, 3, 4, 0, step: 5); fallthrough
+            case 3: markWideWord(group, 2, first: 3, 4, 0, 1, step: 5); fallthrough
+            case 2: markWideWord(group, 1, first: 4, 0, 1, 2, step: 5); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 1, 2, 3, step: 5)
+            default: break
+            }
+        case 7:
+            switch chunks {
+            case 6: markWideWord(group, 5, first: 1, 0, 6, 5, step: 7); fallthrough
+            case 5: markWideWord(group, 4, first: 5, 4, 3, 2, step: 7); fallthrough
+            case 4: markWideWord(group, 3, first: 2, 1, 0, 6, step: 7); fallthrough
+            case 3: markWideWord(group, 2, first: 6, 5, 4, 3, step: 7); fallthrough
+            case 2: markWideWord(group, 1, first: 3, 2, 1, 0, step: 7); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 6, 5, 4, step: 7)
+            default: break
+            }
+        case 9:
+            switch chunks {
+            case 8: markWideWord(group, 7, first: 8, 7, 6, 5, step: 9); fallthrough
+            case 7: markWideWord(group, 6, first: 3, 2, 1, 0, step: 9); fallthrough
+            case 6: markWideWord(group, 5, first: 7, 6, 5, 4, step: 9); fallthrough
+            case 5: markWideWord(group, 4, first: 2, 1, 0, 8, step: 9); fallthrough
+            case 4: markWideWord(group, 3, first: 6, 5, 4, 3, step: 9); fallthrough
+            case 3: markWideWord(group, 2, first: 1, 0, 8, 7, step: 9); fallthrough
+            case 2: markWideWord(group, 1, first: 5, 4, 3, 2, step: 9); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 8, 7, 6, step: 9)
+            default: break
+            }
+        case 11:
+            switch chunks {
+            case 10: markWideWord(group, 9, first: 6, 8, 10, 1, step: 11); fallthrough
+            case 9: markWideWord(group, 8, first: 9, 0, 2, 4, step: 11); fallthrough
+            case 8: markWideWord(group, 7, first: 1, 3, 5, 7, step: 11); fallthrough
+            case 7: markWideWord(group, 6, first: 4, 6, 8, 10, step: 11); fallthrough
+            case 6: markWideWord(group, 5, first: 7, 9, 0, 2, step: 11); fallthrough
+            case 5: markWideWord(group, 4, first: 10, 1, 3, 5, step: 11); fallthrough
+            case 4: markWideWord(group, 3, first: 2, 4, 6, 8, step: 11); fallthrough
+            case 3: markWideWord(group, 2, first: 5, 7, 9, 0, step: 11); fallthrough
+            case 2: markWideWord(group, 1, first: 8, 10, 1, 3, step: 11); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 2, 4, 6, step: 11)
+            default: break
+            }
+        case 13:
+            switch chunks {
+            case 12: markWideWord(group, 11, first: 5, 6, 7, 8, step: 13); fallthrough
+            case 11: markWideWord(group, 10, first: 1, 2, 3, 4, step: 13); fallthrough
+            case 10: markWideWord(group, 9, first: 10, 11, 12, 0, step: 13); fallthrough
+            case 9: markWideWord(group, 8, first: 6, 7, 8, 9, step: 13); fallthrough
+            case 8: markWideWord(group, 7, first: 2, 3, 4, 5, step: 13); fallthrough
+            case 7: markWideWord(group, 6, first: 11, 12, 0, 1, step: 13); fallthrough
+            case 6: markWideWord(group, 5, first: 7, 8, 9, 10, step: 13); fallthrough
+            case 5: markWideWord(group, 4, first: 3, 4, 5, 6, step: 13); fallthrough
+            case 4: markWideWord(group, 3, first: 12, 0, 1, 2, step: 13); fallthrough
+            case 3: markWideWord(group, 2, first: 8, 9, 10, 11, step: 13); fallthrough
+            case 2: markWideWord(group, 1, first: 4, 5, 6, 7, step: 13); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 1, 2, 3, step: 13)
+            default: break
+            }
+        case 15:
+            switch chunks {
+            case 14: markWideWord(group, 13, first: 2, 13, 9, 5, step: 15); fallthrough
+            case 13: markWideWord(group, 12, first: 3, 14, 10, 6, step: 15); fallthrough
+            case 12: markWideWord(group, 11, first: 4, 0, 11, 7, step: 15); fallthrough
+            case 11: markWideWord(group, 10, first: 5, 1, 12, 8, step: 15); fallthrough
+            case 10: markWideWord(group, 9, first: 6, 2, 13, 9, step: 15); fallthrough
+            case 9: markWideWord(group, 8, first: 7, 3, 14, 10, step: 15); fallthrough
+            case 8: markWideWord(group, 7, first: 8, 4, 0, 11, step: 15); fallthrough
+            case 7: markWideWord(group, 6, first: 9, 5, 1, 12, step: 15); fallthrough
+            case 6: markWideWord(group, 5, first: 10, 6, 2, 13, step: 15); fallthrough
+            case 5: markWideWord(group, 4, first: 11, 7, 3, 14, step: 15); fallthrough
+            case 4: markWideWord(group, 3, first: 12, 8, 4, 0, step: 15); fallthrough
+            case 3: markWideWord(group, 2, first: 13, 9, 5, 1, step: 15); fallthrough
+            case 2: markWideWord(group, 1, first: 14, 10, 6, 2, step: 15); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 11, 7, 3, step: 15)
+            default: break
+            }
+        case 17:
+            switch chunks {
+            case 16: markWideWord(group, 15, first: 2, 6, 10, 14, step: 17); fallthrough
+            case 15: markWideWord(group, 14, first: 3, 7, 11, 15, step: 17); fallthrough
+            case 14: markWideWord(group, 13, first: 4, 8, 12, 16, step: 17); fallthrough
+            case 13: markWideWord(group, 12, first: 5, 9, 13, 0, step: 17); fallthrough
+            case 12: markWideWord(group, 11, first: 6, 10, 14, 1, step: 17); fallthrough
+            case 11: markWideWord(group, 10, first: 7, 11, 15, 2, step: 17); fallthrough
+            case 10: markWideWord(group, 9, first: 8, 12, 16, 3, step: 17); fallthrough
+            case 9: markWideWord(group, 8, first: 9, 13, 0, 4, step: 17); fallthrough
+            case 8: markWideWord(group, 7, first: 10, 14, 1, 5, step: 17); fallthrough
+            case 7: markWideWord(group, 6, first: 11, 15, 2, 6, step: 17); fallthrough
+            case 6: markWideWord(group, 5, first: 12, 16, 3, 7, step: 17); fallthrough
+            case 5: markWideWord(group, 4, first: 13, 0, 4, 8, step: 17); fallthrough
+            case 4: markWideWord(group, 3, first: 14, 1, 5, 9, step: 17); fallthrough
+            case 3: markWideWord(group, 2, first: 15, 2, 6, 10, step: 17); fallthrough
+            case 2: markWideWord(group, 1, first: 16, 3, 7, 11, step: 17); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 4, 8, 12, step: 17)
+            default: break
+            }
+        case 19:
+            switch chunks {
+            case 18: markWideWord(group, 17, first: 18, 11, 4, 16, step: 19); fallthrough
+            case 17: markWideWord(group, 16, first: 8, 1, 13, 6, step: 19); fallthrough
+            case 16: markWideWord(group, 15, first: 17, 10, 3, 15, step: 19); fallthrough
+            case 15: markWideWord(group, 14, first: 7, 0, 12, 5, step: 19); fallthrough
+            case 14: markWideWord(group, 13, first: 16, 9, 2, 14, step: 19); fallthrough
+            case 13: markWideWord(group, 12, first: 6, 18, 11, 4, step: 19); fallthrough
+            case 12: markWideWord(group, 11, first: 15, 8, 1, 13, step: 19); fallthrough
+            case 11: markWideWord(group, 10, first: 5, 17, 10, 3, step: 19); fallthrough
+            case 10: markWideWord(group, 9, first: 14, 7, 0, 12, step: 19); fallthrough
+            case 9: markWideWord(group, 8, first: 4, 16, 9, 2, step: 19); fallthrough
+            case 8: markWideWord(group, 7, first: 13, 6, 18, 11, step: 19); fallthrough
+            case 7: markWideWord(group, 6, first: 3, 15, 8, 1, step: 19); fallthrough
+            case 6: markWideWord(group, 5, first: 12, 5, 17, 10, step: 19); fallthrough
+            case 5: markWideWord(group, 4, first: 2, 14, 7, 0, step: 19); fallthrough
+            case 4: markWideWord(group, 3, first: 11, 4, 16, 9, step: 19); fallthrough
+            case 3: markWideWord(group, 2, first: 1, 13, 6, 18, step: 19); fallthrough
+            case 2: markWideWord(group, 1, first: 10, 3, 15, 8, step: 19); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 12, 5, 17, step: 19)
+            default: break
+            }
+        case 21:
+            switch chunks {
+            case 20: markWideWord(group, 19, first: 8, 7, 6, 5, step: 21); fallthrough
+            case 19: markWideWord(group, 18, first: 12, 11, 10, 9, step: 21); fallthrough
+            case 18: markWideWord(group, 17, first: 16, 15, 14, 13, step: 21); fallthrough
+            case 17: markWideWord(group, 16, first: 20, 19, 18, 17, step: 21); fallthrough
+            case 16: markWideWord(group, 15, first: 3, 2, 1, 0, step: 21); fallthrough
+            case 15: markWideWord(group, 14, first: 7, 6, 5, 4, step: 21); fallthrough
+            case 14: markWideWord(group, 13, first: 11, 10, 9, 8, step: 21); fallthrough
+            case 13: markWideWord(group, 12, first: 15, 14, 13, 12, step: 21); fallthrough
+            case 12: markWideWord(group, 11, first: 19, 18, 17, 16, step: 21); fallthrough
+            case 11: markWideWord(group, 10, first: 2, 1, 0, 20, step: 21); fallthrough
+            case 10: markWideWord(group, 9, first: 6, 5, 4, 3, step: 21); fallthrough
+            case 9: markWideWord(group, 8, first: 10, 9, 8, 7, step: 21); fallthrough
+            case 8: markWideWord(group, 7, first: 14, 13, 12, 11, step: 21); fallthrough
+            case 7: markWideWord(group, 6, first: 18, 17, 16, 15, step: 21); fallthrough
+            case 6: markWideWord(group, 5, first: 1, 0, 20, 19, step: 21); fallthrough
+            case 5: markWideWord(group, 4, first: 5, 4, 3, 2, step: 21); fallthrough
+            case 4: markWideWord(group, 3, first: 9, 8, 7, 6, step: 21); fallthrough
+            case 3: markWideWord(group, 2, first: 13, 12, 11, 10, step: 21); fallthrough
+            case 2: markWideWord(group, 1, first: 17, 16, 15, 14, step: 21); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 20, 19, 18, step: 21)
+            default: break
+            }
+        case 23:
+            switch chunks {
+            case 22: markWideWord(group, 21, first: 6, 11, 16, 21, step: 23); fallthrough
+            case 21: markWideWord(group, 20, first: 9, 14, 19, 1, step: 23); fallthrough
+            case 20: markWideWord(group, 19, first: 12, 17, 22, 4, step: 23); fallthrough
+            case 19: markWideWord(group, 18, first: 15, 20, 2, 7, step: 23); fallthrough
+            case 18: markWideWord(group, 17, first: 18, 0, 5, 10, step: 23); fallthrough
+            case 17: markWideWord(group, 16, first: 21, 3, 8, 13, step: 23); fallthrough
+            case 16: markWideWord(group, 15, first: 1, 6, 11, 16, step: 23); fallthrough
+            case 15: markWideWord(group, 14, first: 4, 9, 14, 19, step: 23); fallthrough
+            case 14: markWideWord(group, 13, first: 7, 12, 17, 22, step: 23); fallthrough
+            case 13: markWideWord(group, 12, first: 10, 15, 20, 2, step: 23); fallthrough
+            case 12: markWideWord(group, 11, first: 13, 18, 0, 5, step: 23); fallthrough
+            case 11: markWideWord(group, 10, first: 16, 21, 3, 8, step: 23); fallthrough
+            case 10: markWideWord(group, 9, first: 19, 1, 6, 11, step: 23); fallthrough
+            case 9: markWideWord(group, 8, first: 22, 4, 9, 14, step: 23); fallthrough
+            case 8: markWideWord(group, 7, first: 2, 7, 12, 17, step: 23); fallthrough
+            case 7: markWideWord(group, 6, first: 5, 10, 15, 20, step: 23); fallthrough
+            case 6: markWideWord(group, 5, first: 8, 13, 18, 0, step: 23); fallthrough
+            case 5: markWideWord(group, 4, first: 11, 16, 21, 3, step: 23); fallthrough
+            case 4: markWideWord(group, 3, first: 14, 19, 1, 6, step: 23); fallthrough
+            case 3: markWideWord(group, 2, first: 17, 22, 4, 9, step: 23); fallthrough
+            case 2: markWideWord(group, 1, first: 20, 2, 7, 12, step: 23); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 5, 10, 15, step: 23)
+            default: break
+            }
+        case 25:
+            switch chunks {
+            case 24: markWideWord(group, 23, first: 12, 23, 9, 20, step: 25); fallthrough
+            case 23: markWideWord(group, 22, first: 18, 4, 15, 1, step: 25); fallthrough
+            case 22: markWideWord(group, 21, first: 24, 10, 21, 7, step: 25); fallthrough
+            case 21: markWideWord(group, 20, first: 5, 16, 2, 13, step: 25); fallthrough
+            case 20: markWideWord(group, 19, first: 11, 22, 8, 19, step: 25); fallthrough
+            case 19: markWideWord(group, 18, first: 17, 3, 14, 0, step: 25); fallthrough
+            case 18: markWideWord(group, 17, first: 23, 9, 20, 6, step: 25); fallthrough
+            case 17: markWideWord(group, 16, first: 4, 15, 1, 12, step: 25); fallthrough
+            case 16: markWideWord(group, 15, first: 10, 21, 7, 18, step: 25); fallthrough
+            case 15: markWideWord(group, 14, first: 16, 2, 13, 24, step: 25); fallthrough
+            case 14: markWideWord(group, 13, first: 22, 8, 19, 5, step: 25); fallthrough
+            case 13: markWideWord(group, 12, first: 3, 14, 0, 11, step: 25); fallthrough
+            case 12: markWideWord(group, 11, first: 9, 20, 6, 17, step: 25); fallthrough
+            case 11: markWideWord(group, 10, first: 15, 1, 12, 23, step: 25); fallthrough
+            case 10: markWideWord(group, 9, first: 21, 7, 18, 4, step: 25); fallthrough
+            case 9: markWideWord(group, 8, first: 2, 13, 24, 10, step: 25); fallthrough
+            case 8: markWideWord(group, 7, first: 8, 19, 5, 16, step: 25); fallthrough
+            case 7: markWideWord(group, 6, first: 14, 0, 11, 22, step: 25); fallthrough
+            case 6: markWideWord(group, 5, first: 20, 6, 17, 3, step: 25); fallthrough
+            case 5: markWideWord(group, 4, first: 1, 12, 23, 9, step: 25); fallthrough
+            case 4: markWideWord(group, 3, first: 7, 18, 4, 15, step: 25); fallthrough
+            case 3: markWideWord(group, 2, first: 13, 24, 10, 21, step: 25); fallthrough
+            case 2: markWideWord(group, 1, first: 19, 5, 16, 2, step: 25); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 11, 22, 8, step: 25)
+            default: break
+            }
+        case 27:
+            switch chunks {
+            case 26: markWideWord(group, 25, first: 26, 16, 6, 23, step: 27); fallthrough
+            case 25: markWideWord(group, 24, first: 12, 2, 19, 9, step: 27); fallthrough
+            case 24: markWideWord(group, 23, first: 25, 15, 5, 22, step: 27); fallthrough
+            case 23: markWideWord(group, 22, first: 11, 1, 18, 8, step: 27); fallthrough
+            case 22: markWideWord(group, 21, first: 24, 14, 4, 21, step: 27); fallthrough
+            case 21: markWideWord(group, 20, first: 10, 0, 17, 7, step: 27); fallthrough
+            case 20: markWideWord(group, 19, first: 23, 13, 3, 20, step: 27); fallthrough
+            case 19: markWideWord(group, 18, first: 9, 26, 16, 6, step: 27); fallthrough
+            case 18: markWideWord(group, 17, first: 22, 12, 2, 19, step: 27); fallthrough
+            case 17: markWideWord(group, 16, first: 8, 25, 15, 5, step: 27); fallthrough
+            case 16: markWideWord(group, 15, first: 21, 11, 1, 18, step: 27); fallthrough
+            case 15: markWideWord(group, 14, first: 7, 24, 14, 4, step: 27); fallthrough
+            case 14: markWideWord(group, 13, first: 20, 10, 0, 17, step: 27); fallthrough
+            case 13: markWideWord(group, 12, first: 6, 23, 13, 3, step: 27); fallthrough
+            case 12: markWideWord(group, 11, first: 19, 9, 26, 16, step: 27); fallthrough
+            case 11: markWideWord(group, 10, first: 5, 22, 12, 2, step: 27); fallthrough
+            case 10: markWideWord(group, 9, first: 18, 8, 25, 15, step: 27); fallthrough
+            case 9: markWideWord(group, 8, first: 4, 21, 11, 1, step: 27); fallthrough
+            case 8: markWideWord(group, 7, first: 17, 7, 24, 14, step: 27); fallthrough
+            case 7: markWideWord(group, 6, first: 3, 20, 10, 0, step: 27); fallthrough
+            case 6: markWideWord(group, 5, first: 16, 6, 23, 13, step: 27); fallthrough
+            case 5: markWideWord(group, 4, first: 2, 19, 9, 26, step: 27); fallthrough
+            case 4: markWideWord(group, 3, first: 15, 5, 22, 12, step: 27); fallthrough
+            case 3: markWideWord(group, 2, first: 1, 18, 8, 25, step: 27); fallthrough
+            case 2: markWideWord(group, 1, first: 14, 4, 21, 11, step: 27); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 17, 7, 24, step: 27)
+            default: break
+            }
+        case 29:
+            switch chunks {
+            case 28: markWideWord(group, 27, first: 19, 13, 7, 1, step: 29); fallthrough
+            case 27: markWideWord(group, 26, first: 14, 8, 2, 25, step: 29); fallthrough
+            case 26: markWideWord(group, 25, first: 9, 3, 26, 20, step: 29); fallthrough
+            case 25: markWideWord(group, 24, first: 4, 27, 21, 15, step: 29); fallthrough
+            case 24: markWideWord(group, 23, first: 28, 22, 16, 10, step: 29); fallthrough
+            case 23: markWideWord(group, 22, first: 23, 17, 11, 5, step: 29); fallthrough
+            case 22: markWideWord(group, 21, first: 18, 12, 6, 0, step: 29); fallthrough
+            case 21: markWideWord(group, 20, first: 13, 7, 1, 24, step: 29); fallthrough
+            case 20: markWideWord(group, 19, first: 8, 2, 25, 19, step: 29); fallthrough
+            case 19: markWideWord(group, 18, first: 3, 26, 20, 14, step: 29); fallthrough
+            case 18: markWideWord(group, 17, first: 27, 21, 15, 9, step: 29); fallthrough
+            case 17: markWideWord(group, 16, first: 22, 16, 10, 4, step: 29); fallthrough
+            case 16: markWideWord(group, 15, first: 17, 11, 5, 28, step: 29); fallthrough
+            case 15: markWideWord(group, 14, first: 12, 6, 0, 23, step: 29); fallthrough
+            case 14: markWideWord(group, 13, first: 7, 1, 24, 18, step: 29); fallthrough
+            case 13: markWideWord(group, 12, first: 2, 25, 19, 13, step: 29); fallthrough
+            case 12: markWideWord(group, 11, first: 26, 20, 14, 8, step: 29); fallthrough
+            case 11: markWideWord(group, 10, first: 21, 15, 9, 3, step: 29); fallthrough
+            case 10: markWideWord(group, 9, first: 16, 10, 4, 27, step: 29); fallthrough
+            case 9: markWideWord(group, 8, first: 11, 5, 28, 22, step: 29); fallthrough
+            case 8: markWideWord(group, 7, first: 6, 0, 23, 17, step: 29); fallthrough
+            case 7: markWideWord(group, 6, first: 1, 24, 18, 12, step: 29); fallthrough
+            case 6: markWideWord(group, 5, first: 25, 19, 13, 7, step: 29); fallthrough
+            case 5: markWideWord(group, 4, first: 20, 14, 8, 2, step: 29); fallthrough
+            case 4: markWideWord(group, 3, first: 15, 9, 3, 26, step: 29); fallthrough
+            case 3: markWideWord(group, 2, first: 10, 4, 27, 21, step: 29); fallthrough
+            case 2: markWideWord(group, 1, first: 5, 28, 22, 16, step: 29); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 23, 17, 11, step: 29)
+            default: break
+            }
+        case 31:
+            switch chunks {
+            case 30: markWideWord(group, 29, first: 16, 14, 12, 10, step: 31); fallthrough
+            case 29: markWideWord(group, 28, first: 24, 22, 20, 18, step: 31); fallthrough
+            case 28: markWideWord(group, 27, first: 1, 30, 28, 26, step: 31); fallthrough
+            case 27: markWideWord(group, 26, first: 9, 7, 5, 3, step: 31); fallthrough
+            case 26: markWideWord(group, 25, first: 17, 15, 13, 11, step: 31); fallthrough
+            case 25: markWideWord(group, 24, first: 25, 23, 21, 19, step: 31); fallthrough
+            case 24: markWideWord(group, 23, first: 2, 0, 29, 27, step: 31); fallthrough
+            case 23: markWideWord(group, 22, first: 10, 8, 6, 4, step: 31); fallthrough
+            case 22: markWideWord(group, 21, first: 18, 16, 14, 12, step: 31); fallthrough
+            case 21: markWideWord(group, 20, first: 26, 24, 22, 20, step: 31); fallthrough
+            case 20: markWideWord(group, 19, first: 3, 1, 30, 28, step: 31); fallthrough
+            case 19: markWideWord(group, 18, first: 11, 9, 7, 5, step: 31); fallthrough
+            case 18: markWideWord(group, 17, first: 19, 17, 15, 13, step: 31); fallthrough
+            case 17: markWideWord(group, 16, first: 27, 25, 23, 21, step: 31); fallthrough
+            case 16: markWideWord(group, 15, first: 4, 2, 0, 29, step: 31); fallthrough
+            case 15: markWideWord(group, 14, first: 12, 10, 8, 6, step: 31); fallthrough
+            case 14: markWideWord(group, 13, first: 20, 18, 16, 14, step: 31); fallthrough
+            case 13: markWideWord(group, 12, first: 28, 26, 24, 22, step: 31); fallthrough
+            case 12: markWideWord(group, 11, first: 5, 3, 1, 30, step: 31); fallthrough
+            case 11: markWideWord(group, 10, first: 13, 11, 9, 7, step: 31); fallthrough
+            case 10: markWideWord(group, 9, first: 21, 19, 17, 15, step: 31); fallthrough
+            case 9: markWideWord(group, 8, first: 29, 27, 25, 23, step: 31); fallthrough
+            case 8: markWideWord(group, 7, first: 6, 4, 2, 0, step: 31); fallthrough
+            case 7: markWideWord(group, 6, first: 14, 12, 10, 8, step: 31); fallthrough
+            case 6: markWideWord(group, 5, first: 22, 20, 18, 16, step: 31); fallthrough
+            case 5: markWideWord(group, 4, first: 30, 28, 26, 24, step: 31); fallthrough
+            case 4: markWideWord(group, 3, first: 7, 5, 3, 1, step: 31); fallthrough
+            case 3: markWideWord(group, 2, first: 15, 13, 11, 9, step: 31); fallthrough
+            case 2: markWideWord(group, 1, first: 23, 21, 19, 17, step: 31); fallthrough
+            case 1: markWideWord(group, 0, first: 0, 29, 27, 25, step: 31)
+            default: break
+            }
+        default:
+            preconditionFailure("Wide-dense marking requires an odd factor from 3 to 31")
+        }
+        // END GENERATED TAIL 256
+    }
+    #endif
 
     /// Each markWideWord call marks the multiples in one 256-bit chunk of the group
     /// individually and stores that chunk once. `first` holds the bit offset of the

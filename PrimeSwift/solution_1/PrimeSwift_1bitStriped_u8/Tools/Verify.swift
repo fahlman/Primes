@@ -100,13 +100,17 @@ struct Verify {
         // alignment and first/second group edges for every odd handled value.
         // A group's byte-rounded storage exists at limit 2*endBit-13, before
         // every flag in its last byte is valid; also test 2*endBit+1 explicitly.
+        // A generated start needs the (chunkBits - 1)th multiple after the square to lie
+        // in the sieve, or for factors above 64 in its last byte.
         var chunkLimits = Set<Int>()
         for (chunkBits, factors) in [(256, 3...31), (128, 65...127), (64, 113...255)] {
             for factor in factors where factor & 1 == 1 {
                 var aligned = (factor * factor - 3) / 2
+                let startFits = aligned + (chunkBits - 1) * factor
                 while aligned & (chunkBits - 1) != 0 { aligned += factor }
                 let groupEnd = aligned + chunkBits * factor
                 for boundary in [factor * factor, 2 * aligned + 3,
+                                 2 * startFits + 3, 16 * (startFits >> 3) + 3,
                                  2 * groupEnd - 13, 2 * groupEnd + 1,
                                  2 * (groupEnd + chunkBits * factor) - 13,
                                  2 * (groupEnd + chunkBits * factor) + 1] {
