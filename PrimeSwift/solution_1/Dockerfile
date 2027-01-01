@@ -5,9 +5,9 @@ WORKDIR /opt/app
 COPY . .
 
 # On x86-64 the striped package targets Haswell (AVX2), which every current x86-64
-# machine supports; on arm64 the baseline already covers the vector unit.
+# machine supports; on arm64 it targets the processor that builds the image.
 RUN swift build -v --configuration release -Xswiftc -O -Xswiftc -whole-module-optimization --package-path PrimeSwift_1bit_u8 && \
-    if [ "$(uname -m)" = x86_64 ]; then set -- -Xswiftc -target-cpu -Xswiftc haswell; fi && \
+    if [ "$(uname -m)" = x86_64 ]; then set -- -Xswiftc -target-cpu -Xswiftc haswell; else set -- -Xswiftc -target-cpu -Xswiftc native; fi && \
     swift build -v --configuration release -Xswiftc -O -Xswiftc -whole-module-optimization "$@" --package-path PrimeSwift_1bitStriped_u8 && \
     swift build -v --configuration release -Xswiftc -O -Xswiftc -whole-module-optimization --package-path PrimeSwift_8bitBool
 

@@ -1,7 +1,8 @@
 // Correctness checks for PrimeSieve against one independent Boolean sieve: complete
 // prime lists at every limit from -2 through 30,000, at the alignment, group and
 // tail boundaries of every dense and sparse handler, at 500 seeded random limits and
-// every limit within 3 of a prime square up to 2,000,000, and at one million (78,498
+// every limit within 3 of a prime square up to 2,000,000, every limit within
+// 1,000 of one million, and at one million (78,498
 // primes) and ten million (664,579), plus the storage layout cases. Run from the
 // package directory, with AddressSanitizer and with the benchmark's flags:
 //
@@ -95,39 +96,41 @@ struct Verify {
         // where dense word groups first appear, with every tail length.
         for limit in -2...30_000 { check(limit, repeating: limit <= 2_048) }
 
-        // The 128-bit handlers can begin full groups beyond 30,000. Include
+        // The generated handlers can begin full groups beyond 30,000. Include
         // alignment and first/second group edges for every odd handled value.
         // A group's byte-rounded storage exists at limit 2*endBit-13, before
         // every flag in its last byte is valid; also test 2*endBit+1 explicitly.
-        var vectorLimits = Set<Int>()
-        for factor in stride(from: 65, through: 127, by: 2) {
-            var aligned = (factor * factor - 3) / 2
-            while aligned & 127 != 0 { aligned += factor }
-            let groupEnd = aligned + 128 * factor
-            for boundary in [factor * factor, 2 * aligned + 3,
-                             2 * groupEnd - 13, 2 * groupEnd + 1,
-                             2 * (groupEnd + 128 * factor) - 13,
-                             2 * (groupEnd + 128 * factor) + 1] {
-                for offset in -2...2 { vectorLimits.insert(boundary + offset) }
-            }
-            // Exercise every possible next tail-mark position, including the
-            // transition from 127 to 128 marks, on both sides of its number.
-            for mark in 0..<128 {
-                let nextNumber = 2 * (groupEnd + mark * factor) + 3
-                for offset in -1...1 { vectorLimits.insert(nextNumber + offset) }
+        var chunkLimits = Set<Int>()
+        for (chunkBits, factors) in [(256, 3...31), (128, 65...127), (64, 113...255)] {
+            for factor in factors where factor & 1 == 1 {
+                var aligned = (factor * factor - 3) / 2
+                while aligned & (chunkBits - 1) != 0 { aligned += factor }
+                let groupEnd = aligned + chunkBits * factor
+                for boundary in [factor * factor, 2 * aligned + 3,
+                                 2 * groupEnd - 13, 2 * groupEnd + 1,
+                                 2 * (groupEnd + chunkBits * factor) - 13,
+                                 2 * (groupEnd + chunkBits * factor) + 1] {
+                    for offset in -2...2 { chunkLimits.insert(boundary + offset) }
+                }
+                // Exercise every possible next tail-mark position, including the
+                // transition to one more group, on both sides of its number.
+                for mark in 0..<chunkBits {
+                    let nextNumber = 2 * (groupEnd + mark * factor) + 3
+                    for offset in -1...1 { chunkLimits.insert(nextNumber + offset) }
+                }
             }
         }
-        for limit in vectorLimits.sorted() { check(limit) }
+        for limit in chunkLimits.sorted() { check(limit) }
 
-        // Entry and cleanup around the first four eight-mark groups for every
-        // active sparse factor, at both the last mark itself and the earlier
-        // limit where its final byte first exists, since padding is markable.
+        // Entry and cleanup around the first groups of four or eight marks for every
+        // active sparse factor, at the last mark itself and at the limits where its
+        // final byte and its final 64-bit word first exist, since padding is markable.
         var groupLimits = Set<Int>()
         for q in allPrimes where q > 63 && q * q <= boundaryLimit {
             let start = (q * q - 3) / 2
-            for marks in [8, 16, 24, 32] {
+            for marks in [4, 8, 12, 16, 24, 32] {
                 let lastBit = start + (marks - 1) * q
-                for boundary in [2 * lastBit + 3, 16 * (lastBit >> 3) + 3] {
+                for boundary in [2 * lastBit + 3, 16 * (lastBit >> 3) + 3, 16 * (lastBit >> 3 | 7) + 3] {
                     for delta in -1...1 where boundary + delta <= boundaryLimit {
                         groupLimits.insert(boundary + delta)
                     }
@@ -145,12 +148,16 @@ struct Verify {
             }
         }
 
+        // Every limit within 1,000 of the benchmark's, where sweeps in both directions
+        // outgrow an L1 data cache.
+        for limit in 999_000...1_001_000 { check(limit) }
+
         // Seeded random limits, and the large limits with their known counts.
         var rng = SplitMix64(state: 0x5EED)
         for _ in 0..<500 { check(2_049 + Int(rng.next() % UInt64(boundaryLimit - 2_049))) }
         for limit in [994_008, 994_009, 994_010, 1_000_000, 10_000_000] { check(limit, repeating: true) }
         precondition(expected(1_000_000).count == 78_498 && expected(10_000_000).count == 664_579)
 
-        print("Passed: \(checks) complete prime lists: every limit -2...30,000, \(vectorLimits.count) 128-bit alignment/group/tail limits, \(groupLimits.count) sparse group and cleanup limits, \(squareLimits) limits within 3 of every prime square up to 2,000,000, 500 random limits up to 2,000,000, and the large limits including 1M (78,498 primes) and 10M (664,579).")
+        print("Passed: \(checks) complete prime lists: every limit -2...30,000, \(chunkLimits.count) chunk alignment/group/tail limits, \(groupLimits.count) sparse group and cleanup limits, \(squareLimits) limits within 3 of every prime square up to 2,000,000, 500 random limits up to 2,000,000, every limit within 1,000 of 1,000,000, and the large limits including 1M (78,498 primes) and 10M (664,579).")
     }
 }
