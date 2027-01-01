@@ -27,7 +27,10 @@ final class PrimeSieve {
         self.limit = limit
         oddCount = layout.oddCount
         byteCount = layout.byteCount
-        storage = .allocate(capacity: max(1, byteCount))
+        // Aligned to a cache line, so that no chunk straddles two.
+        storage = UnsafeMutableRawPointer
+            .allocate(byteCount: max(1, byteCount), alignment: 64)
+            .bindMemory(to: UInt8.self, capacity: max(1, byteCount))
         storage.initialize(repeating: 0, count: byteCount)
     }
 
@@ -47,10 +50,12 @@ final class PrimeSieve {
                 // sieve is larger than most L1 data caches, so every second factor
                 // is marked from the end down: it starts on the bytes the previous
                 // factor marked last, which are still in the cache.
-                if p < {{WORD_DISPATCH_UPPER_BOUND}} {
-                    markWordDenseMultiples(of: p, descending: descending)
+                if p < {{WIDE_DISPATCH_UPPER_BOUND}} {
+                    markDenseMultiples(of: p, chunkBits: 256, descending: descending) { markWideGroups(of: p, $0) }
+                } else if p < {{WORD_DISPATCH_UPPER_BOUND}} {
+                    markDenseMultiples(of: p, chunkBits: 64, descending: descending) { markWordGroups(of: p, $0) }
                 } else if p < {{VECTOR_DISPATCH_UPPER_BOUND}} {
-                    markVectorDenseMultiples(of: p, descending: descending)
+                    markDenseMultiples(of: p, chunkBits: 128, descending: descending) { markVectorGroups(of: p, $0) }
                 } else {
                     markSparseMultiples(of: p, descending: descending)
                 }
@@ -85,6 +90,52 @@ final class PrimeSieve {
         }
     }
 
+    #if arch(arm64)
+    /// Single marks for odd factors above 111, which leave at most one multiple in
+    /// each 64-bit word. Each multiple sets its own bit in its own word, because
+    /// arm64 processors store whole words faster than single bytes. Marking runs to
+    /// the end of the last byte, so it can set padding bits past the last candidate;
+    /// enumeration ignores them.
+    private func markSparseMultiples(of p: Int, descending: Bool) {
+        if p < {{SPACED_DISPATCH_UPPER_BOUND}} {
+            markDenseMultiples(of: p, chunkBits: 64, descending: descending) { markSpacedGroups(of: p, $0) }
+            return
+        }
+
+        // Groups of four multiples that lie in complete words.
+        let first = (p * p - 3) / 2
+        let wordEnd = (byteCount >> 3) << 6
+        let groups = first < wordEnd ? (wordEnd - first + p - 1) / p / 4 : 0
+        let length = 4 * p
+        let tail = first + groups * length
+
+        if descending { markSingles(of: p, from: tail, to: byteCount << 3) }
+
+        // Wrapping arithmetic changes no result here; it only drops overflow checks.
+        var bit = descending ? tail - length : first
+        let stop = descending ? first - length : tail
+        let step = descending ? -length : length
+        while bit != stop {
+            markWord(containing: bit &+ 3 &* p)
+            markWord(containing: bit &+ 2 &* p)
+            markWord(containing: bit &+ p)
+            markWord(containing: bit)
+            bit &+= step
+        }
+
+        if !descending { markSingles(of: p, from: tail, to: byteCount << 3) }
+    }
+
+    /// Marks one multiple through the 64-bit word that holds it.
+    @inline(__always)
+    private func markWord(containing bit: Int) {
+        let bytes = UnsafeMutableRawPointer(storage)
+        let offset = (bit >> 6) &<< 3
+        let value = UInt64(littleEndian: bytes.load(fromByteOffset: offset, as: UInt64.self))
+        let marked = value | 1 &<< UInt64(truncatingIfNeeded: bit)
+        bytes.storeBytes(of: marked.littleEndian, toByteOffset: offset, as: UInt64.self)
+    }
+    #else
     /// Byte marking for odd factors above 111, which leave at most one multiple in
     /// each 64-bit word. Eight consecutive multiples fall on all eight bit offsets
     /// within a byte, and their byte offsets repeat every p bytes, so one loop marks
@@ -104,10 +155,10 @@ final class PrimeSieve {
         }
     }
 
-    /// Marks all groups of eight multiples of p, and the up to seven multiples
-    /// after the last whole group. Each multiple gets its own OR. Marking runs to the end
-    /// of the last byte, so it can set padding bits past the last candidate;
-    /// enumeration ignores them.
+    /// Marks all groups of eight multiples of p, and the up to seven multiples after
+    /// the last whole group. Each multiple gets its own OR, in address order for the
+    /// direction of the sweep. Marking runs to the end of the last byte, so it can
+    /// set padding bits past the last candidate; enumeration ignores them.
     @inline(__always)
     private func markSparseGroups(
         of p: Int, _ descending: Bool,
@@ -128,105 +179,155 @@ final class PrimeSieve {
         // A group fits while its last multiple, r7 bytes on, is inside the sieve.
         let room = byteCount - r7 - (first >> 3)
         let groups = room > 0 ? (room + p - 1) / p : 0
-        let sweep = Sweep(from: first >> 3, groups: groups, groupBytes: p, descending: descending)
         let tail = first + groups * 8 * p
 
-        if descending { markSingles(of: p, from: tail, to: byteCount << 3) }
-
         // Wrapping additions change no result here; they only drop overflow checks.
-        var byte = sweep.start
-        while byte != sweep.stop {
-            bytes[byte] |= m0
-            bytes[byte &+ r1] |= m1
-            bytes[byte &+ r2] |= m2
-            bytes[byte &+ r3] |= m3
-            bytes[byte &+ r4] |= m4
-            bytes[byte &+ r5] |= m5
-            bytes[byte &+ r6] |= m6
-            bytes[byte &+ r7] |= m7
-            byte &+= sweep.stride
+        var byte = first >> 3
+        if descending {
+            markSingles(of: p, from: tail, to: byteCount << 3)
+            let stop = byte - p
+            byte = stop + groups * p
+            while byte != stop {
+                bytes[byte &+ r7] |= m7
+                bytes[byte &+ r6] |= m6
+                bytes[byte &+ r5] |= m5
+                bytes[byte &+ r4] |= m4
+                bytes[byte &+ r3] |= m3
+                bytes[byte &+ r2] |= m2
+                bytes[byte &+ r1] |= m1
+                bytes[byte] |= m0
+                byte &-= p
+            }
+        } else {
+            let stop = byte + groups * p
+            while byte != stop {
+                bytes[byte] |= m0
+                bytes[byte &+ r1] |= m1
+                bytes[byte &+ r2] |= m2
+                bytes[byte &+ r3] |= m3
+                bytes[byte &+ r4] |= m4
+                bytes[byte &+ r5] |= m5
+                bytes[byte &+ r6] |= m6
+                bytes[byte &+ r7] |= m7
+                byte &+= p
+            }
+            markSingles(of: p, from: tail, to: byteCount << 3)
         }
-
-        if !descending { markSingles(of: p, from: tail, to: byteCount << 3) }
     }
+    #endif
 
-    /// Dense marking on 64-bit words for odd factors 3 through 63. Every odd value
-    /// below 64 has a case, so no primality is assumed; the composite values 9, 15,
-    /// 21, 25, 27, 33, 35, 39, 45, 49, 51, 55, 57, and 63 never reach this function.
-    private func markWordDenseMultiples(of p: Int, descending: Bool) {
-        // Odd p is coprime to 64, so at most 63 marks reach a word boundary.
-        var bit = (p * p - 3) / 2
-        while bit < oddCount && bit & 63 != 0 {
-            storage[bit >> 3] |= UInt8(1) << (bit & 7)
-            bit += p
-        }
-        guard bit < oddCount else { return }
-
-        // From a word boundary, 64 successive marks at 0, p, ... 63p span p words;
-        // the next mark starts the next p-word group. Fewer than p complete words
-        // remain after the last group, plus any partial final word.
-        let groups = ((oddCount >> 6) - (bit >> 6)) / p
-        let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: 8 * p, descending: descending)
-        let tail = bit + groups * 64 * p
-
-        if descending { markSingles(of: p, from: tail, to: oddCount) }
-
-        // Each markWord call marks the multiples in one word of the group
-        // individually and stores that word once. `first` is the bit offset of that
-        // word's first multiple.
-        let bytes = UnsafeMutableRawPointer(storage)
-        var offset = sweep.start
-        // INSERT GENERATED DENSE 64
-
-        if !descending { markSingles(of: p, from: tail, to: oddCount) }
-    }
-
-    /// Marks each multiple of p within one 64-bit word individually, starting at
-    /// bit `first`, then stores the word once. The word is read and written
-    /// little-endian, so its bit i is bit i & 7 of its byte i >> 3, as elsewhere.
-    @inline(__always)
-    private func markWord(_ group: UnsafeMutableRawPointer, _ word: Int, first: Int, step p: Int) {
-        let offset = word * 8
-        var value = UInt64(littleEndian: group.loadUnaligned(fromByteOffset: offset, as: UInt64.self))
-        var bit = first
-        while bit < 64 {
-            value |= 1 << bit
-            bit += p
-        }
-        group.storeBytes(of: value.littleEndian, toByteOffset: offset, as: UInt64.self)
-    }
-
-    /// Dense marking on 128-bit chunks for every odd factor from 65 through 111.
-    /// Called only after the ordinary runtime candidate-bit test. No prime list or
+    /// Marking in generated groups, by chunks of 64, 128 or 256 bits: for every odd
+    /// factor up to 111, and on arm64 up to 255. `markGroups` marks the whole groups.
+    /// Called only after the ordinary runtime candidate-bit test. Every odd value in
+    /// each range has a case, so no primality is assumed, and no prime list or
     /// composite pattern is encoded: each generated case supplies bit offsets.
-    private func markVectorDenseMultiples(of p: Int, descending: Bool) {
-        // Like the sparse path, mark through the entire last allocated byte,
-        // including padding (for example 1,000,001 is marked by factor 101).
-        let bitEnd = byteCount << 3
+    @inline(__always)
+    private func markDenseMultiples(
+        of p: Int, chunkBits: Int, descending: Bool, markGroups: (Sweep) -> Void
+    ) {
+        // Factors above 64 mark through the entire last allocated byte, including
+        // padding (for example 1,000,001 is marked by factor 101).
+        let bitEnd = p < 64 ? oddCount : byteCount << 3
 
-        // Odd p is coprime to 128: at most 127 individual marks reach a boundary.
+        // Odd p is coprime to the chunk size, so one of the first `chunkBits`
+        // multiples falls on a chunk boundary. Mark those before it individually.
         var bit = (p * p - 3) / 2
-        while bit < bitEnd && bit & 127 != 0 {
+        while bit < bitEnd && bit & (chunkBits - 1) != 0 {
             storage[bit >> 3] |= UInt8(1) << (bit & 7)
             bit += p
         }
         guard bit < bitEnd else { return }
 
-        // 128 consecutive marks span p complete 128-bit chunks. In chunk j,
-        // the first mark is (-128 * j) mod p, followed by increments of p.
-        // Groups require all 16 bytes of every load/store to exist. At most 128
-        // marks remain after them, including any partial chunk and byte padding.
-        let groups = ((byteCount >> 4) - (bit >> 7)) / p
-        let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: 16 * p, descending: descending)
-        let tail = bit + groups * 128 * p
+        // From a boundary, as many successive multiples as a chunk has bits span p
+        // chunks, and the next multiple starts the next group of p chunks. Fewer than
+        // p complete chunks remain after the last group, plus any partial one.
+        let groups = (bitEnd / chunkBits - bit / chunkBits) / p
+        let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: chunkBits / 8 * p, descending: descending)
+        let tail = bit + groups * chunkBits * p
 
         if descending { markSingles(of: p, from: tail, to: bitEnd) }
+        markGroups(sweep)
+        if !descending { markSingles(of: p, from: tail, to: bitEnd) }
+    }
 
+    /// Each markWideWord call marks the multiples in one 256-bit chunk of the group
+    /// individually and stores that chunk once. `first` holds the bit offset of the
+    /// first multiple in, or after, each of its four 64-bit lanes.
+    private func markWideGroups(of p: Int, _ sweep: Sweep) {
+        let bytes = UnsafeMutableRawPointer(storage)
+        var offset = sweep.start
+        // INSERT GENERATED DENSE 256
+    }
+
+    /// Each markWord call marks the multiples in one 64-bit word of the group
+    /// individually and stores that word once. `first` is the bit offset of that
+    /// word's first multiple.
+    private func markWordGroups(of p: Int, _ sweep: Sweep) {
+        let bytes = UnsafeMutableRawPointer(storage)
+        var offset = sweep.start
+        // INSERT GENERATED DENSE 64
+    }
+
+    /// As markWordGroups, in 128-bit chunks.
+    private func markVectorGroups(of p: Int, _ sweep: Sweep) {
         let bytes = UnsafeMutableRawPointer(storage)
         var offset = sweep.start
         // INSERT GENERATED DENSE 128
+    }
 
-        if !descending { markSingles(of: p, from: tail, to: bitEnd) }
+    #if arch(arm64)
+    /// For odd factors from 113 through 255, which leave at most one multiple in each
+    /// 64-bit word. Each markSpacedWord call marks one of the group's 64 multiples,
+    /// given its word and its bit in that word.
+    private func markSpacedGroups(of p: Int, _ sweep: Sweep) {
+        let bytes = UnsafeMutableRawPointer(storage)
+        var offset = sweep.start
+        // INSERT GENERATED SPACED 64
+    }
+
+    /// Marks one multiple, the only one in its 64-bit word.
+    @inline(__always)
+    private func markSpacedWord(_ group: UnsafeMutableRawPointer, _ word: Int, _ bit: Int) {
+        let value = UInt64(littleEndian: group.loadUnaligned(fromByteOffset: word * 8, as: UInt64.self))
+        let marked = value | 1 << bit
+        group.storeBytes(of: marked.littleEndian, toByteOffset: word * 8, as: UInt64.self)
+    }
+    #endif
+
+    /// Marks each multiple of p within a 64-bit value individually, from bit `first`.
+    @inline(__always)
+    private func marked(_ word: UInt64, first: Int, step p: Int) -> UInt64 {
+        var value = UInt64(littleEndian: word)
+        var bit = first
+        while bit < 64 {
+            value |= 1 << bit
+            bit += p
+        }
+        return value.littleEndian
+    }
+
+    /// Marks one 64-bit word of a group. The word is read and written little-endian,
+    /// so its bit i is bit i & 7 of its byte i >> 3, as elsewhere.
+    @inline(__always)
+    private func markWord(_ group: UnsafeMutableRawPointer, _ word: Int, first: Int, step p: Int) {
+        let offset = word * 8
+        let value = group.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
+        group.storeBytes(of: marked(value, first: first, step: p), toByteOffset: offset, as: UInt64.self)
+    }
+
+    /// Marks one 256-bit chunk of a group, in four 64-bit lanes.
+    @inline(__always)
+    private func markWideWord(
+        _ group: UnsafeMutableRawPointer, _ chunk: Int,
+        first a: Int, _ b: Int, _ c: Int, _ d: Int, step p: Int
+    ) {
+        let offset = chunk * 32
+        var value = group.loadUnaligned(fromByteOffset: offset, as: SIMD4<UInt64>.self)
+        value[0] = marked(value[0], first: a, step: p)
+        value[1] = marked(value[1], first: b, step: p)
+        value[2] = marked(value[2], first: c, step: p)
+        value[3] = marked(value[3], first: d, step: p)
+        group.storeBytes(of: value, toByteOffset: offset, as: SIMD4<UInt64>.self)
     }
 
     /// A 128-bit local value with two UInt64 lanes. Each multiple receives its own

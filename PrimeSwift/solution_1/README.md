@@ -14,8 +14,8 @@ This is a collection of three sieve implementations in Swift:
 2. **Packed UInt8** (`PrimeSwift_1bit_u8`) stores eight odd candidates per byte.
    Sieving clears individual bits using a table of the eight single-bit masks.
 3. **Striped UInt8** (`PrimeSwift_1bitStriped_u8`) stores eight odd candidates per
-   byte, using generated handlers for small factors and eight marks per loop
-   iteration for larger factors. Every second factor is marked from the end down.
+   byte, using generated handlers for small factors and single marks for larger ones.
+   Every second factor is marked from the end down.
 
 Credits:
 
