@@ -1,0 +1,28 @@
+diff --git a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+index 6c992c7..6f1ef3b 100644
+--- a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
++++ b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+@@ -245,9 +245,21 @@ final class PrimeSieve {
+         let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: chunkBits / 8 * p, descending: descending)
+         let tail = bit + groups * chunkBits * p
+ 
+-        if descending { markSingles(of: p, from: tail, to: bitEnd) }
++        if descending { markTail() }
+         markGroups(sweep)
+-        if !descending { markSingles(of: p, from: tail, to: bitEnd) }
++        if !descending { markTail() }
++
++        /// A wide factor's last multiples take one more group, which starts on an earlier
++        /// byte boundary so that it ends inside the sieve, and then single marks.
++        @inline(__always)
++        func markTail() {
++            guard chunkBits == 256 && groups > 0 else { return markSingles(of: p, from: tail, to: bitEnd) }
++            let length = 256 * p
++            let back = (tail + length - bitEnd + 8 * p - 1) / (8 * p)
++            let from = tail - back * 8 * p
++            markGroups(Sweep(from: from >> 3, groups: 1, groupBytes: 32 * p, descending: false))
++            markSingles(of: p, from: from + length, to: bitEnd)
++        }
+     }
+ 
+     /// Each markWideWord call marks the multiples in one 256-bit chunk of the group

@@ -1,0 +1,172 @@
+diff --git a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+index 6c992c7..945da7c 100644
+--- a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
++++ b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+@@ -232,11 +232,15 @@ final class PrimeSieve {
+         // Odd p is coprime to the chunk size, so one of the first `chunkBits`
+         // multiples falls on a chunk boundary. Mark those before it individually.
+         var bit = (p * p - 3) / 2
+-        while bit < bitEnd && bit & (chunkBits - 1) != 0 {
+-            storage[bit >> 3] |= UInt8(1) << (bit & 7)
+-            bit += p
++        if bit + (chunkBits - 1) * p < bitEnd && chunkBits == 256 {
++            bit = markWideHead(of: p)
++        } else {
++            while bit < bitEnd && bit & (chunkBits - 1) != 0 {
++                storage[bit >> 3] |= UInt8(1) << (bit & 7)
++                bit += p
++            }
++            guard bit < bitEnd else { return }
+         }
+-        guard bit < bitEnd else { return }
+ 
+         // From a boundary, as many successive multiples as a chunk has bits span p
+         // chunks, and the next multiple starts the next group of p chunks. Fewer than
+@@ -250,6 +254,147 @@ final class PrimeSieve {
+         if !descending { markSingles(of: p, from: tail, to: bitEnd) }
+     }
+ 
++    /// Marks the multiples of p from p * p up to the first on a chunk boundary, each
++    /// individually, in the chunks that hold them. Returns that boundary's bit.
++    private func markWideHead(of p: Int) -> Int {
++        let group = UnsafeMutableRawPointer(storage)
++        switch p {
++        case 3:
++            markWideWord(group, 0, first: 3, 2, 1, 0, step: 3)
++            markWideWord(group, 1, first: 2, 1, 0, 2, step: 3)
++            markWideWord(group, 2, first: 1, 0, 2, 1, step: 3)
++            return 768
++        case 5:
++            markWideWord(group, 0, first: 11, 2, 3, 4, step: 5)
++            return 256
++        case 7:
++            markWideWord(group, 0, first: 23, 1, 0, 6, step: 7)
++            markWideWord(group, 1, first: 5, 4, 3, 2, step: 7)
++            markWideWord(group, 2, first: 1, 0, 6, 5, step: 7)
++            markWideWord(group, 3, first: 4, 3, 2, 1, step: 7)
++            return 1024
++        case 9:
++            markWideWord(group, 0, first: 39, 2, 1, 0, step: 9)
++            markWideWord(group, 1, first: 8, 7, 6, 5, step: 9)
++            markWideWord(group, 2, first: 4, 3, 2, 1, step: 9)
++            return 768
++        case 11:
++            markWideWord(group, 0, first: 59, 6, 8, 10, step: 11)
++            markWideWord(group, 1, first: 1, 3, 5, 7, step: 11)
++            markWideWord(group, 2, first: 9, 0, 2, 4, step: 11)
++            markWideWord(group, 3, first: 6, 8, 10, 1, step: 11)
++            markWideWord(group, 4, first: 3, 5, 7, 9, step: 11)
++            return 1280
++        case 13:
++            markWideWord(group, 0, first: 83, 19, 7, 8, step: 13)
++            markWideWord(group, 1, first: 9, 10, 11, 12, step: 13)
++            return 512
++        case 15:
++            markWideWord(group, 0, first: 111, 47, 13, 9, step: 15)
++            markWideWord(group, 1, first: 5, 1, 12, 8, step: 15)
++            markWideWord(group, 2, first: 4, 0, 11, 7, step: 15)
++            markWideWord(group, 3, first: 3, 14, 10, 6, step: 15)
++            markWideWord(group, 4, first: 2, 13, 9, 5, step: 15)
++            markWideWord(group, 5, first: 1, 12, 8, 4, step: 15)
++            return 1536
++        case 17:
++            markWideWord(group, 0, first: 143, 79, 15, 2, step: 17)
++            markWideWord(group, 1, first: 6, 10, 14, 1, step: 17)
++            markWideWord(group, 2, first: 5, 9, 13, 0, step: 17)
++            markWideWord(group, 3, first: 4, 8, 12, 16, step: 17)
++            markWideWord(group, 4, first: 3, 7, 11, 15, step: 17)
++            markWideWord(group, 5, first: 2, 6, 10, 14, step: 17)
++            markWideWord(group, 6, first: 1, 5, 9, 13, step: 17)
++            return 1792
++        case 19:
++            markWideWord(group, 0, first: 179, 115, 51, 6, step: 19)
++            markWideWord(group, 1, first: 18, 11, 4, 16, step: 19)
++            markWideWord(group, 2, first: 9, 2, 14, 7, step: 19)
++            return 768
++        case 21:
++            markWideWord(group, 0, first: 219, 155, 91, 27, step: 21)
++            markWideWord(group, 1, first: 5, 4, 3, 2, step: 21)
++            markWideWord(group, 2, first: 1, 0, 20, 19, step: 21)
++            markWideWord(group, 3, first: 18, 17, 16, 15, step: 21)
++            markWideWord(group, 4, first: 14, 13, 12, 11, step: 21)
++            markWideWord(group, 5, first: 10, 9, 8, 7, step: 21)
++            markWideWord(group, 6, first: 6, 5, 4, 3, step: 21)
++            markWideWord(group, 7, first: 2, 1, 0, 20, step: 21)
++            markWideWord(group, 8, first: 19, 18, 17, 16, step: 21)
++            markWideWord(group, 9, first: 15, 14, 13, 12, step: 21)
++            markWideWord(group, 10, first: 11, 10, 9, 8, step: 21)
++            markWideWord(group, 11, first: 7, 6, 5, 4, step: 21)
++            markWideWord(group, 12, first: 3, 2, 1, 0, step: 21)
++            markWideWord(group, 13, first: 20, 19, 18, 17, step: 21)
++            markWideWord(group, 14, first: 16, 15, 14, 13, step: 21)
++            markWideWord(group, 15, first: 12, 11, 10, 9, step: 21)
++            markWideWord(group, 16, first: 8, 7, 6, 5, step: 21)
++            markWideWord(group, 17, first: 4, 3, 2, 1, step: 21)
++            return 4608
++        case 23:
++            markWideWord(group, 1, first: 7, 12, 17, 22, step: 23)
++            markWideWord(group, 2, first: 4, 9, 14, 19, step: 23)
++            markWideWord(group, 3, first: 1, 6, 11, 16, step: 23)
++            markWideWord(group, 4, first: 21, 3, 8, 13, step: 23)
++            markWideWord(group, 5, first: 18, 0, 5, 10, step: 23)
++            markWideWord(group, 6, first: 15, 20, 2, 7, step: 23)
++            markWideWord(group, 7, first: 12, 17, 22, 4, step: 23)
++            markWideWord(group, 8, first: 9, 14, 19, 1, step: 23)
++            markWideWord(group, 9, first: 6, 11, 16, 21, step: 23)
++            markWideWord(group, 10, first: 3, 8, 13, 18, step: 23)
++            return 2816
++        case 25:
++            markWideWord(group, 1, first: 55, 16, 2, 13, step: 25)
++            markWideWord(group, 2, first: 24, 10, 21, 7, step: 25)
++            markWideWord(group, 3, first: 18, 4, 15, 1, step: 25)
++            markWideWord(group, 4, first: 12, 23, 9, 20, step: 25)
++            markWideWord(group, 5, first: 6, 17, 3, 14, step: 25)
++            return 1536
++        case 27:
++            markWideWord(group, 1, first: 107, 43, 6, 23, step: 27)
++            markWideWord(group, 2, first: 13, 3, 20, 10, step: 27)
++            return 768
++        case 29:
++            markWideWord(group, 1, first: 163, 99, 35, 0, step: 29)
++            markWideWord(group, 2, first: 23, 17, 11, 5, step: 29)
++            markWideWord(group, 3, first: 28, 22, 16, 10, step: 29)
++            markWideWord(group, 4, first: 4, 27, 21, 15, step: 29)
++            markWideWord(group, 5, first: 9, 3, 26, 20, step: 29)
++            markWideWord(group, 6, first: 14, 8, 2, 25, step: 29)
++            markWideWord(group, 7, first: 19, 13, 7, 1, step: 29)
++            markWideWord(group, 8, first: 24, 18, 12, 6, step: 29)
++            return 2304
++        case 31:
++            markWideWord(group, 1, first: 223, 159, 95, 31, step: 31)
++            markWideWord(group, 2, first: 29, 27, 25, 23, step: 31)
++            markWideWord(group, 3, first: 21, 19, 17, 15, step: 31)
++            markWideWord(group, 4, first: 13, 11, 9, 7, step: 31)
++            markWideWord(group, 5, first: 5, 3, 1, 30, step: 31)
++            markWideWord(group, 6, first: 28, 26, 24, 22, step: 31)
++            markWideWord(group, 7, first: 20, 18, 16, 14, step: 31)
++            markWideWord(group, 8, first: 12, 10, 8, 6, step: 31)
++            markWideWord(group, 9, first: 4, 2, 0, 29, step: 31)
++            markWideWord(group, 10, first: 27, 25, 23, 21, step: 31)
++            markWideWord(group, 11, first: 19, 17, 15, 13, step: 31)
++            markWideWord(group, 12, first: 11, 9, 7, 5, step: 31)
++            markWideWord(group, 13, first: 3, 1, 30, 28, step: 31)
++            markWideWord(group, 14, first: 26, 24, 22, 20, step: 31)
++            markWideWord(group, 15, first: 18, 16, 14, 12, step: 31)
++            markWideWord(group, 16, first: 10, 8, 6, 4, step: 31)
++            markWideWord(group, 17, first: 2, 0, 29, 27, step: 31)
++            markWideWord(group, 18, first: 25, 23, 21, 19, step: 31)
++            markWideWord(group, 19, first: 17, 15, 13, 11, step: 31)
++            markWideWord(group, 20, first: 9, 7, 5, 3, step: 31)
++            markWideWord(group, 21, first: 1, 30, 28, 26, step: 31)
++            markWideWord(group, 22, first: 24, 22, 20, 18, step: 31)
++            markWideWord(group, 23, first: 16, 14, 12, 10, step: 31)
++            markWideWord(group, 24, first: 8, 6, 4, 2, step: 31)
++            return 6400
++        default:
++            preconditionFailure("markWideHead requires an odd factor from 3 to 31")
++        }
++    }
++
+     /// Each markWideWord call marks the multiples in one 256-bit chunk of the group
+     /// individually and stores that chunk once. `first` holds the bit offset of the
+     /// first multiple in, or after, each of its four 64-bit lanes.
