@@ -1,0 +1,142 @@
+name: Back-and-forth sweeps vs today's entry
+
+# Experiment for fahlman/Primes#74 (asked for by Ryan, 2027-01-01): the mask version with
+# every second factor marked from the end down. Every timed run uses one thread.
+on:
+  push:
+    branches: [claude/mask-sieve]
+    paths: [.github/workflows/sweep.yml]
+
+permissions:
+  contents: read
+
+env:
+  SWIFT_REVISION: 95b6354127d72f60ebe006615921c682ae9c1d0c
+  RUST_REVISION: 05bc9c9bfb1f5c8bae65f4b3af025d9636b999ae
+  # This branch before the sweeps changed direction.
+  MASK_REVISION: 587fb7082c281f51a72e2f8f7abf8d8d78e094b6
+  SIEVE: PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+
+jobs:
+  check:
+    name: Check ${{ matrix.os }}, bound ${{ matrix.bound }}, ${{ matrix.build }}
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        bound: [112, 160, 224]
+        build: [asan, wmo]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: |
+            PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+            fork/swift
+          persist-credentials: false
+      - name: Verify and PhaseVerify
+        env:
+          FLAGS: ${{ matrix.build == 'asan' && '-O -sanitize=address' || '-O -whole-module-optimization' }}
+        run: |
+          set -eu
+          sieve="PrimeSwift/solution_1/$SIEVE"
+          sed -i 's/maskUpperBound: Int { 112 }/maskUpperBound: Int { ${{ matrix.bound }} }/' "$sieve"
+          grep -n 'maskUpperBound: Int { ${{ matrix.bound }} }' "$sieve"
+          if [ "$(uname -m)" = x86_64 ]; then FLAGS="$FLAGS -target-cpu haswell"; fi
+          docker pull -q swift:6.3.3
+          docker run --rm --network none -v "$PWD:/w" -w /w -e FLAGS="$FLAGS" -e sieve="$sieve" swift:6.3.3 sh -c '
+            set -eu
+            phase=fork/swift/phase-split
+            swiftc $FLAGS "$sieve" PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/Verify.swift -o /tmp/verify
+            swiftc $FLAGS "$sieve" $phase/PhaseSieve.swift $phase/PhaseVerify.swift -o /tmp/phase-verify
+            /tmp/verify & first=$!
+            /tmp/phase-verify & second=$!
+            wait $first
+            wait $second'
+
+  time:
+    name: Time on ${{ matrix.runner }}
+    needs: check
+    runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub picks the processor, so three x86-64 runners may give different ones.
+        runner: [x86-a, x86-b, x86-c, arm]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: ${{ env.SWIFT_REVISION }}
+          sparse-checkout: PrimeSwift/solution_1
+          path: upstream
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: ${{ env.RUST_REVISION }}
+          sparse-checkout: PrimeRust/solution_1
+          path: rust
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.MASK_REVISION }}
+          sparse-checkout: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+          path: mask
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+          path: fork
+          persist-credentials: false
+      - name: Assemble the candidates and record the machine
+        run: |
+          set -eu
+          cp -R upstream/PrimeSwift/solution_1 mask-112
+          cp "mask/PrimeSwift/solution_1/$SIEVE" "mask-112/$SIEVE"
+          for bound in 112 160 224; do
+            cp -R upstream/PrimeSwift/solution_1 "sweep-$bound"
+            sed 's/maskUpperBound: Int { 112 }/maskUpperBound: Int { '"$bound"' }/' \
+              "fork/PrimeSwift/solution_1/$SIEVE" > "sweep-$bound/$SIEVE"
+            grep -n "maskUpperBound: Int { $bound }" "sweep-$bound/$SIEVE"
+          done
+          for candidate in mask-112 sweep-112 sweep-160 sweep-224; do
+            test "$(diff -rq upstream/PrimeSwift/solution_1 "$candidate" | wc -l)" -eq 1
+          done
+          lscpu
+      # Images build before any timing, so nothing competes with a timed run.
+      - name: Build the images
+        run: |
+          set -eu
+          docker pull -q swift:6.3.3 & one=$!
+          docker pull -q swift:6.3.3-slim & two=$!
+          wait $one; wait $two
+          build() { docker build -q -t "primes:$1" "$2"; }
+          build generated upstream/PrimeSwift/solution_1 & one=$!
+          build mask-112 mask-112 & two=$!
+          build rust rust/PrimeRust/solution_1 & three=$!
+          wait $one; wait $two; wait $three
+          build sweep-112 sweep-112 & one=$!
+          build sweep-160 sweep-160 & two=$!
+          build sweep-224 sweep-224 & three=$!
+          wait $one; wait $two; wait $three
+      - name: Time one thread in rotated order
+        run: |
+          set -eu
+          swift=./PrimeSwift_1bitStriped_u8/.build/release/PrimeSieveSwift
+          set -- generated mask-112 sweep-112 sweep-160 sweep-224 rust
+          for round in 1 2 3 4 5 6; do
+            for variant in "$@"; do
+              case "$variant" in
+                rust) program=./cokieminer-base-sieve ;;
+                *) program=$swift ;;
+              esac
+              output=$(docker run --rm --entrypoint "$program" "primes:$variant" 2>&1)
+              echo "round=$round variant=$variant :: $(printf '%s' "$output" | tr '\n' ' ')"
+            done
+            # Six rounds of six: every variant runs once in every position.
+            first=$1; shift; set -- "$@" "$first"
+          done
