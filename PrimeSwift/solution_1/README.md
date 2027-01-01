@@ -56,8 +56,8 @@ docker build -t prime-swift .
 docker run --rm prime-swift
 ```
 
-The x86-64 Docker image targets Haswell and requires a compatible CPU. The arm64
-image targets the processor it is built on, so build it on the machine that runs it.
+The Docker image targets the processor it is built on, so build it on the machine
+that runs it.
 
 Striped [generation](PrimeSwift_1bitStriped_u8/Tools/generate-dense.swift) and
 [verification](PrimeSwift_1bitStriped_u8/Tools/Verify.swift) commands are documented
