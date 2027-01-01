@@ -1,0 +1,132 @@
+name: The tuned sieve on Zen 5
+
+# For fahlman/Primes#74: the one-thread test on the processor family of the main
+# leaderboard machine, a Threadripper PRO 9995WX (AMD family 26, Zen 5). GitHub picks the
+# processor, so many runners start, and all but the matching ones stop at once. The sieve
+# passed its checks in run 53195826319.
+on:
+  push:
+    branches: [claude/mask-sieve]
+    paths: [.github/workflows/zen5.yml]
+
+permissions:
+  contents: read
+
+env:
+  SWIFT_REVISION: 95b6354127d72f60ebe006615921c682ae9c1d0c
+  RUST_REVISION: 05bc9c9bfb1f5c8bae65f4b3af025d9636b999ae
+  # The two-way sweeps before tuning.
+  TWO_WAY_REVISION: f68338f6ff16a630a71b1417c01ceb2c16df394c
+  SIEVE: PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+
+jobs:
+  time:
+    name: Zen 5, try ${{ matrix.try }}
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - name: Look at the processor
+        id: cpu
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          if grep -q AuthenticAMD /proc/cpuinfo && grep -qE 'cpu family\s*: 26$' /proc/cpuinfo; then
+            echo 'zen5=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.cpu.outputs.zen5 == 'true'
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: ${{ env.SWIFT_REVISION }}
+          sparse-checkout: PrimeSwift/solution_1
+          path: upstream
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.cpu.outputs.zen5 == 'true'
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: ${{ env.RUST_REVISION }}
+          sparse-checkout: PrimeRust/solution_1
+          path: rust
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.cpu.outputs.zen5 == 'true'
+        with:
+          ref: ${{ env.TWO_WAY_REVISION }}
+          sparse-checkout: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+          path: two-way-source
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.cpu.outputs.zen5 == 'true'
+        with:
+          sparse-checkout: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+          path: fork
+          persist-credentials: false
+      - name: Assemble the candidates and record the machine
+        if: steps.cpu.outputs.zen5 == 'true'
+        run: |
+          set -eu
+          add() { cp -R upstream/PrimeSwift/solution_1 "$1"; cp "$2/PrimeSwift/solution_1/$SIEVE" "$1/$SIEVE"; }
+          add two-way two-way-source
+          add tuned fork
+          candidates="two-way tuned"
+          if [ "$(uname -m)" = aarch64 ]; then
+            # The same sieve without the spaced handlers, and built for the exact chip.
+            add tuned-short fork
+            sed -i 's/if p < 256 {/if p < 112 {/' "tuned-short/$SIEVE"
+            test "$(diff "tuned/$SIEVE" "tuned-short/$SIEVE" | grep -c '^>')" -eq 1
+            candidates="$candidates tuned-short"
+            add tuned-native fork
+            sed -i 's/haswell; fi/haswell; else set -- -Xswiftc -target-cpu -Xswiftc native; fi/' tuned-native/Dockerfile
+            test "$(diff tuned/Dockerfile tuned-native/Dockerfile | grep -c '^>')" -eq 1
+          fi
+          for candidate in $candidates; do
+            test "$(diff -rq upstream/PrimeSwift/solution_1 "$candidate" | wc -l)" -eq 1
+          done
+          lscpu
+      # Images build before any timing, so nothing competes with a timed run.
+      - name: Build the images
+        if: steps.cpu.outputs.zen5 == 'true'
+        run: |
+          set -eu
+          docker pull -q swift:6.3.3 & one=$!
+          docker pull -q swift:6.3.3-slim & two=$!
+          wait $one; wait $two
+          build() { docker build -q -t "primes:$1" "$2"; }
+          build generated upstream/PrimeSwift/solution_1 & one=$!
+          build two-way two-way & two=$!
+          build rust rust/PrimeRust/solution_1 & three=$!
+          wait $one; wait $two; wait $three
+          build tuned tuned & one=$!
+          if [ -d tuned-short ]; then
+            build tuned-short tuned-short & two=$!
+            build tuned-native tuned-native & three=$!
+            wait $two; wait $three
+          fi
+          wait $one
+      - name: Time one thread in rotated order
+        if: steps.cpu.outputs.zen5 == 'true'
+        run: |
+          set -eu
+          swift=./PrimeSwift_1bitStriped_u8/.build/release/PrimeSieveSwift
+          # Every variant runs equally often in every position.
+          if [ -d tuned-short ]; then
+            set -- generated two-way tuned tuned-short tuned-native rust; rounds='1 2 3 4 5 6'
+          else
+            set -- generated two-way tuned rust; rounds='1 2 3 4 5 6 7 8'
+          fi
+          for round in $rounds; do
+            for variant in "$@"; do
+              case "$variant" in
+                rust) program=./cokieminer-base-sieve ;;
+                *) program=$swift ;;
+              esac
+              output=$(docker run --rm --entrypoint "$program" "primes:$variant" 2>&1)
+              echo "round=$round variant=$variant :: $(printf '%s' "$output" | tr '\n' ' ')"
+            done
+            first=$1; shift; set -- "$@" "$first"
+          done
