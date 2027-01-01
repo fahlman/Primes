@@ -1,7 +1,8 @@
 name: Final check of the two-way sieve
 
-# Temporary, for fahlman/Primes#74: every check of the exact version that goes to review.
-# The next commit removes this file, which leaves the tree checked here.
+# Temporary, for fahlman/Primes#74. The rest of the final check passed in run 53198760076.
+# There, verify-current built with AddressSanitizer reported a 32-byte leak from Foundation.
+# This runs the phase tools on the base as well, to see whether the leak was there before.
 on:
   push:
     branches: [claude/mask-sieve]
@@ -10,87 +11,31 @@ on:
 permissions:
   contents: read
 
-env:
-  SOLUTION_REVISION: afc35002638e1754be43d38f6913c1eac708e542
-
 jobs:
-  lint:
-    name: Lint the Dockerfile
-    if: github.repository == 'fahlman/Primes'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.SOLUTION_REVISION }}
-          persist-credentials: false
-      - uses: jbergstroem/hadolint-gh-action@d2f58da7f4f242dc0b6c5ef882ad4f8e871ba96b # v1
-        with:
-          dockerfile: PrimeSwift/solution_1/Dockerfile
-          output_format: tty
-          error_level: 0
-          config_file: ./config/hadolint.yml
-
-  validate:
-    name: Validate the image, ${{ matrix.architecture }}
-    if: github.repository == 'fahlman/Primes'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: ubuntu-24.04, architecture: amd64 }
-          - { runner: ubuntu-24.04-arm, architecture: arm64 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.sha }}
-          path: workflow
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.SOLUTION_REVISION }}
-          path: solution
-          persist-credentials: false
-      - name: Build the image and run every check of the solution
-        run: |
-          swift workflow/fork/swift/linux-docker/linux-validation.swift validate \
-            --solution-root "$GITHUB_WORKSPACE/solution" \
-            --solution-revision "$SOLUTION_REVISION" \
-            --workflow-root "$GITHUB_WORKSPACE/workflow" \
-            --platform "linux/${{ matrix.architecture }}" \
-            --output "$RUNNER_TEMP/evidence" \
-            --build-output "$RUNNER_TEMP/checks"
-      - name: Show the record
-        if: always()
-        run: cat "$RUNNER_TEMP/evidence/validation.json"
-
   tools:
-    name: Generator and phase tools, ${{ matrix.runner }}
+    name: Phase tools, ${{ matrix.version }}, ${{ matrix.runner }}
     if: github.repository == 'fahlman/Primes'
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        version: [base, candidate]
+        include:
+          - { version: base, revision: 5a82c828f80534330f0a902ae8f3908140de1ceb }
+          - { version: candidate, revision: afc35002638e1754be43d38f6913c1eac708e542 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.SOLUTION_REVISION }}
+          ref: ${{ matrix.revision }}
           persist-credentials: false
-      - name: Run the commands in the fork's READMEs
+      - name: Build and run the phase tools
         working-directory: fork/swift
         run: |
           set -eu
-          swift --version
-          package=../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
-          sieve=$package/Sources/PrimeSieveSwift/PrimeSieve.swift
+          sieve=../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
           touch /tmp/primes-timing.lock
-          swift "$package/Tools/generate-dense.swift" --check "$sieve"
-          swift check-dense-generator.swift
-          sh ./run.sh
           mkdir -p .build
           sh phase-split/build-current.sh .build/phase
           .build/phase/phase-current --check
@@ -98,8 +43,12 @@ jobs:
             swiftc $1 "$sieve" .build/phase/inputs/CurrentPhaseSieve.swift .build/phase/inputs/CurrentPhaseIdentity.swift \
               phase-split/PhaseSourceGuard.swift phase-split/PhaseSieve.swift phase-split/CurrentPhaseVerify.swift -o "$2"
           }
-          build '-O -sanitize=address' .build/phase/verify-asan & first=$!
+          build '-O -sanitize=address' .build/phase/verify-asan 2> /dev/null & first=$!
           build '-O -whole-module-optimization' .build/phase/verify-wmo & second=$!
           wait $first; wait $second
-          .build/phase/verify-asan
-          .build/phase/verify-wmo
+          echo 'RESULT wmo'; .build/phase/verify-wmo
+          echo 'RESULT asan, without leak detection'; ASAN_OPTIONS=detect_leaks=0 .build/phase/verify-asan
+          # Leaks are reported, not failed on: this step only compares the two versions.
+          status=0; .build/phase/verify-asan > leak.txt 2>&1 || status=$?
+          echo "RESULT asan, with leak detection: exit $status"
+          grep -E 'passed|Passed|leak of|libFoundation|PrimeSieve|SUMMARY' leak.txt || true
