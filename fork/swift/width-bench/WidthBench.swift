@@ -1,45 +1,43 @@
 // The cost of every factor inside whole passes, by how its multiples are marked. One
 // thread, limit 1,000,000. A diagnosis, not a benchmark entry. The workflow compiles it
-// with Handlers.swift and two sieves whose members it makes internal: this branch's, and
+// with the files Generate.swift writes and two sieves whose members it makes internal: this branch's, and
 // the earlier mask version, renamed MaskSieve, with masks up to 255.
 import Dispatch
+
+typealias Raw = UnsafeMutableRawPointer
 
 /// Alignment of the next sieve's buffer. 16 is what the entry gets today.
 var storageAlignment = 16
 
+/// The multiples of p in one 64-bit lane, one bit at a time.
 @inline(__always)
-func lane(_ value: UInt64, _ first: Int, _ p: Int) -> UInt64 {
-    var value = value
+func bits(_ first: Int, _ p: Int) -> UInt64 {
+    var value: UInt64 = 0
     var bit = first
     while bit < 64 {
-        value |= 1 << bit
-        bit += p
+        value |= 1 << UInt64(truncatingIfNeeded: bit)
+        bit &+= p
     }
     return value
 }
 
 @inline(__always)
 func mark64(_ group: Raw, _ chunk: Int, _ a: Int, _ p: Int) {
-    let value = group.loadUnaligned(fromByteOffset: chunk * 8, as: UInt64.self)
-    group.storeBytes(of: lane(value, a, p), toByteOffset: chunk * 8, as: UInt64.self)
+    let value = group.loadUnaligned(fromByteOffset: chunk &* 8, as: UInt64.self)
+    group.storeBytes(of: value | bits(a, p), toByteOffset: chunk &* 8, as: UInt64.self)
 }
 
 @inline(__always)
 func mark128(_ group: Raw, _ chunk: Int, _ a: Int, _ b: Int, _ p: Int) {
-    var value = group.loadUnaligned(fromByteOffset: chunk * 16, as: SIMD2<UInt64>.self)
-    value[0] = lane(value[0], a, p)
-    value[1] = lane(value[1], b, p)
-    group.storeBytes(of: value, toByteOffset: chunk * 16, as: SIMD2<UInt64>.self)
+    let value = group.loadUnaligned(fromByteOffset: chunk &* 16, as: SIMD2<UInt64>.self)
+    group.storeBytes(of: value | SIMD2(bits(a, p), bits(b, p)), toByteOffset: chunk &* 16, as: SIMD2<UInt64>.self)
 }
 
 @inline(__always)
 func mark256(_ group: Raw, _ chunk: Int, _ a: Int, _ b: Int, _ c: Int, _ d: Int, _ p: Int) {
-    var value = group.loadUnaligned(fromByteOffset: chunk * 32, as: SIMD4<UInt64>.self)
-    value[0] = lane(value[0], a, p)
-    value[1] = lane(value[1], b, p)
-    value[2] = lane(value[2], c, p)
-    value[3] = lane(value[3], d, p)
-    group.storeBytes(of: value, toByteOffset: chunk * 32, as: SIMD4<UInt64>.self)
+    let value = group.loadUnaligned(fromByteOffset: chunk &* 32, as: SIMD4<UInt64>.self)
+    group.storeBytes(of: value | SIMD4(bits(a, p), bits(b, p), bits(c, p), bits(d, p)),
+                     toByteOffset: chunk &* 32, as: SIMD4<UInt64>.self)
 }
 
 func wide(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, width: Int) {
@@ -134,8 +132,8 @@ func run(alignment: Int, _ mark: @escaping (PrimeSieve, Int, Bool) -> Void) -> R
 
 func widest(_ width: Int) -> (PrimeSieve, Int, Bool) -> Void {
     { sieve, p, descending in
-        if p < 256 { wide(sieve, p, descending, width: width) }
-        else { sieve.markSparseMultiples(of: p, descending: descending) }
+        if p < width { wide(sieve, p, descending, width: width) }
+        else { today(sieve, p, descending) }
     }
 }
 

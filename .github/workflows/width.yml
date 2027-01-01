@@ -18,12 +18,12 @@ jobs:
     name: Widths on ${{ matrix.runner }}
     if: github.repository == 'fahlman/Primes'
     runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         # GitHub picks the processor, so several runners may give different ones.
-        runner: [x86-a, x86-b, x86-c, x86-d, arm-a, arm-b]
+        runner: [x86-a, x86-b, x86-c, x86-d, arm-generic, arm-native]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -39,6 +39,9 @@ jobs:
           path: fork
           persist-credentials: false
       - name: Build, check and time
+        env:
+          # The shipping flags, and on arm64 also a build for the exact chip.
+          FLAGS: ${{ startsWith(matrix.runner, 'x86') && '-target-cpu haswell' || matrix.runner == 'arm-native' && '-target-cpu native' || '' }}
         run: |
           set -eu
           lscpu | grep -E 'Model name|L1d|L2|L3'
@@ -49,14 +52,14 @@ jobs:
           sed -e 's/    private /    /' -e 's/class PrimeSieve /class MaskSieve /' -e 's/maskUpperBound: Int { 112 }/maskUpperBound: Int { 256 }/' "mask/$SIEVE" > bench/MaskSieve.swift
           grep -c 'maskUpperBound: Int { 256 }' bench/MaskSieve.swift
           docker pull -q swift:6.3.3
-          docker run --rm --network none -v "$PWD/bench:/w:ro" -w /w swift:6.3.3 bash -c '
+          docker run --rm --network none -v "$PWD/bench:/w:ro" -w /w -e FLAGS="$FLAGS" swift:6.3.3 bash -c '
             set -eu
-            swift Generate.swift > /tmp/Handlers.swift
-            wc -l /tmp/Handlers.swift
-            if [ "$(uname -m)" = x86_64 ]; then ship="-target-cpu haswell"; else ship=; fi
-            sources="WidthBench.swift PrimeSieve.swift MaskSieve.swift /tmp/Handlers.swift"
-            swiftc -O -whole-module-optimization $ship $sources -o /tmp/ship & one=$!
-            swiftc -O -whole-module-optimization -target-cpu native $sources -o /tmp/native & two=$!
-            wait $one; wait $two
-            echo "== shipping flags: $ship"; /tmp/ship
-            echo "== native"; /tmp/native'
+            mkdir /tmp/wide
+            swift Generate.swift /tmp/wide
+            wc -l /tmp/wide/*.swift | tail -1
+            timeout 360 swiftc -O -whole-module-optimization -num-threads 4 $FLAGS \
+              WidthBench.swift PrimeSieve.swift MaskSieve.swift /tmp/wide/*.swift -o /tmp/bench
+            echo "built in $SECONDS s with: $FLAGS"
+            /tmp/bench
+            echo "done at $SECONDS s"'
+
