@@ -10,7 +10,6 @@ permissions:
   contents: read
 
 env:
-  MASK_REVISION: fddb240546451b59d1fef7364628734de8638a62
   SIEVE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
 
 jobs:
@@ -25,12 +24,6 @@ jobs:
         # GitHub picks the processor, so several runners may give different ones.
         runner: [x86-a, x86-b, x86-c, x86-d, arm-generic, arm-native]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.MASK_REVISION }}
-          sparse-checkout: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
-          path: mask
-          persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           sparse-checkout: |
@@ -49,8 +42,6 @@ jobs:
           cp fork/fork/swift/width-bench/*.swift bench/
           sed -e 's/    private /    /' -e 's/storage = .allocate(capacity: max(1, byteCount))/storage = UnsafeMutableRawPointer.allocate(byteCount: max(1, byteCount), alignment: storageAlignment).bindMemory(to: UInt8.self, capacity: max(1, byteCount))/' "fork/$SIEVE" > bench/PrimeSieve.swift
           grep -c 'alignment: storageAlignment' bench/PrimeSieve.swift
-          sed -e 's/    private /    /' -e 's/class PrimeSieve /class MaskSieve /' -e 's/maskUpperBound: Int { 112 }/maskUpperBound: Int { 256 }/' "mask/$SIEVE" > bench/MaskSieve.swift
-          grep -c 'maskUpperBound: Int { 256 }' bench/MaskSieve.swift
           docker pull -q swift:6.3.3
           docker run --rm --network none -v "$PWD/bench:/w:ro" -w /w -e FLAGS="$FLAGS" swift:6.3.3 bash -c '
             set -eu
@@ -58,8 +49,13 @@ jobs:
             swift Generate.swift /tmp/wide
             wc -l /tmp/wide/*.swift | tail -1
             timeout 360 swiftc -O -whole-module-optimization -num-threads 4 $FLAGS \
-              WidthBench.swift PrimeSieve.swift MaskSieve.swift /tmp/wide/*.swift -o /tmp/bench
+              WidthBench.swift PrimeSieve.swift /tmp/wide/*.swift -o /tmp/bench
             echo "built in $SECONDS s with: $FLAGS"
             /tmp/bench
-            echo "done at $SECONDS s"'
+            echo "done at $SECONDS s"
+            objdump -d --no-show-raw-insn /tmp/bench > /tmp/all.s
+            for name in wide256_67 wide4064_67 wide128_113 markSparseMultiples sparseWords64; do
+              echo "== $name"
+              awk -v n="$name" "/^[0-9a-f]+ <.*>:/ {on = index(\$0, n) > 0} on" /tmp/all.s | head -130
+            done'
 

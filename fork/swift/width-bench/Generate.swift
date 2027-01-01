@@ -1,6 +1,7 @@
 // Writes the marking handlers WidthBench.swift compares: one function for each prime,
-// in chunks of 64 bits up to 61, 128 bits up to 127 and 256 bits up to 251. A diagnosis,
-// so only primes get one. Small functions in several files keep the build short.
+// in chunks of 128 bits up to 251 and of 256 bits up to 109, the latter as one vector
+// (256) and as four words (4064). A diagnosis, so only primes get one. Small functions in
+// several files keep the build short.
 //   swift Generate.swift <directory>
 import Foundation
 
@@ -8,10 +9,11 @@ let directory = URL(fileURLWithPath: CommandLine.arguments[1])
 let primes = (3...251).filter { n in n % 2 == 1 && !(3..<n).prefix { $0 * $0 <= n }.contains { n % $0 == 0 } }
 
 func handlers(_ width: Int, _ primes: [Int]) -> String {
-    primes.map { p in
+    let bits = width == 4064 ? 256 : width
+    return primes.map { p in
         let marks = (0..<p).map { chunk in
             // Each 64-bit lane's first multiple, counted from the lane's first bit.
-            let firsts = (0..<width / 64).map { String((p - (width * chunk + 64 * $0) % p) % p) }
+            let firsts = (0..<bits / 64).map { String((p - (bits * chunk + 64 * $0) % p) % p) }
             return "        mark\(width)(group, \(chunk), \(firsts.joined(separator: ", ")), \(p))\n"
         }
         return """
@@ -35,7 +37,7 @@ func dispatch(_ width: Int, _ primes: [Int]) -> String {
 }
 
 var table = ""
-for (width, last) in [(64, 61), (128, 127), (256, 251)] {
+for (width, last) in [(128, 251), (256, 109), (4064, 109)] {
     let covered = primes.filter { $0 <= last }
     table += dispatch(width, covered)
     // Files of about 1,000 marking calls each.
