@@ -1,5 +1,6 @@
 name: Ends of the dense sweeps, and factor discovery without division
 
+# Second try: head-all no longer sends arm64's spaced factors to the word table.
 # Experiment for fahlman/Primes (Ryan, 2027-01-01: three ideas). One thread.
 on:
   push:

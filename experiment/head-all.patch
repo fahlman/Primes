@@ -1,5 +1,5 @@
 diff --git a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
-index 6c992c7..4917fdb 100644
+index 6c992c7..430ae61 100644
 --- a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
 +++ b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
 @@ -232,11 +232,15 @@ final class PrimeSieve {
@@ -9,7 +9,7 @@ index 6c992c7..4917fdb 100644
 -        while bit < bitEnd && bit & (chunkBits - 1) != 0 {
 -            storage[bit >> 3] |= UInt8(1) << (bit & 7)
 -            bit += p
-+        if bit + (chunkBits - 1) * p < bitEnd {
++        if bit + (chunkBits - 1) * p < bitEnd && p < 112 {
 +            bit = chunkBits == 256 ? markWideHead(of: p) : chunkBits == 64 ? markWordHead(of: p) : markVectorHead(of: p)
 +        } else {
 +            while bit < bitEnd && bit & (chunkBits - 1) != 0 {
