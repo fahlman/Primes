@@ -1,0 +1,78 @@
+name: Final check of the Swift 6.4.4 build
+
+# Temporary: checks the exact version that goes to review. The next commit removes it.
+on:
+  push:
+    branches: [claude/swift-6.4.4]
+    paths: [.github/workflows/final.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint the Dockerfile
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 9b47342d7dce2640cf2111a4b047eae2e8bc3340
+          persist-credentials: false
+      - uses: jbergstroem/hadolint-gh-action@d2f58da7f4f242dc0b6c5ef882ad4f8e871ba96b # v1
+        with:
+          dockerfile: PrimeSwift/solution_1/Dockerfile
+          output_format: tty
+          error_level: 0
+          config_file: ./config/hadolint.yml
+
+  # The sieve's full checks passed with Swift 6.4.4 in run 53212581896. These build and run
+  # the image. The last one shows that the validator still accepts a 6.3.3 version.
+  validate:
+    name: Validate ${{ matrix.version }}, ${{ matrix.architecture }}
+    if: github.repository == 'fahlman/Primes'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, architecture: amd64, version: candidate, revision: 9b47342d7dce2640cf2111a4b047eae2e8bc3340 }
+          - { runner: ubuntu-24.04-arm, architecture: arm64, version: candidate, revision: 9b47342d7dce2640cf2111a4b047eae2e8bc3340 }
+          - { runner: ubuntu-24.04, architecture: amd64, version: base, revision: 5d444b47ac4a42736e0dce41bc92ac3cc8c34e2d }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: workflow
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ matrix.revision }}
+          path: solution
+          persist-credentials: false
+      - name: Build the image, run it, and verify the sieve
+        run: |
+          swift workflow/fork/swift/linux-docker/linux-validation.swift validate \
+            --solution-root "$GITHUB_WORKSPACE/solution" \
+            --solution-revision "${{ matrix.revision }}" \
+            --workflow-root "$GITHUB_WORKSPACE/workflow" \
+            --platform "linux/${{ matrix.architecture }}" \
+            --output "$RUNNER_TEMP/evidence" \
+            --build-output "$RUNNER_TEMP/checks" \
+            --checks verify-wmo
+      - name: Show the record
+        if: always()
+        run: cat "$RUNNER_TEMP/evidence/validation.json"
+
+  lifecycle:
+    name: Test the validator itself
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: swift fork/swift/linux-docker/linux-validation.swift test-lifecycle --docker-probe --output "$RUNNER_TEMP/lifecycle"
