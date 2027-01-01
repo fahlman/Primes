@@ -63,7 +63,7 @@ enum Shape { case chained, falling, falling8, separate }
 @inline(__always)
 func words(_ sieve: PrimeSieve, _ p: Int, _ descending: Bool, _ shape: Shape) {
     let words = UnsafeMutableRawPointer(sieve.storage).assumingMemoryBound(to: UInt64.self)
-    let end = sieve.byteCount >> 3 << 6
+    let end = (sieve.byteCount >> 3) << 6
     let first = (p * p - 3) / 2
     let count = shape == .falling8 ? 8 : 4
     let groups = first < end ? ((end - first + p - 1) / p) / count : 0

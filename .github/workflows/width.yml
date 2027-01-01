@@ -1,6 +1,7 @@
 name: Which chunk width suits which factor
 
-# Diagnosis for fahlman/Primes#74 (Ryan, 2027-01-01: "Yes, try them"). One thread.
+# Diagnosis for fahlman/Primes#74 (Ryan, 2027-01-01: "Yes, try them"). One thread. Run
+# 53194847433 stopped at a syntax error in the tool, before any timing.
 on:
   push:
     branches: [claude/mask-sieve]
