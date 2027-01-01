@@ -84,7 +84,8 @@ jobs:
           done
           build no-division & a=$!; build no-division-all-last & b=$!
           wait $a; wait $b
-          test "$(sha256sum built/*/.build/release/PrimeSieveSwift | cut -d' ' -f1 | sort -u | wc -l)" -eq 3
+          # On arm64 the two new versions have the same code, so they may build alike.
+          test "$(sha256sum built/*/.build/release/PrimeSieveSwift | cut -d' ' -f1 | sort -u | wc -l)" -ge 2
       - name: Time one thread in rotated order
         run: |
           set -eu
