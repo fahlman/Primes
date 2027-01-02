@@ -148,7 +148,28 @@ jobs:
             echo "$variant $output"
             test "$(echo "$output" | wc -l)" -eq 2
             echo "$output" | grep -Eq '^Passes: 3, .*Threads: 3, Limit: 1000000, Count: 78498, Valid: true, Checksum: [0-9]+$'
-            echo "$output" | grep -Eq '^yellowcub_fahlman_striped_UInt8_threaded;3;[0-9.]+;3;algorithm=base,faithful=yes,bits=1$'
+            echo "$output" | grep -Eq '^yellowcub_fahlman_striped_UInt8_threaded;3;[^;]+;3;algorithm=base,faithful=yes,bits=1$'
+            # A valid sub-millisecond duration can have an exponent. Check the
+            # value and the matching diagnostic field, regardless of line order.
+            docker run --rm -i --network none -e CLI_OUTPUT="$output" "$IMAGE" swift - <<'TIME'
+          import Foundation
+          func validTime(_ field: String) -> Bool {
+              guard field.utf8.allSatisfy({ "0123456789.eE+-".utf8.contains($0) }),
+                    let value = Double(field) else { return false }
+              return value.isFinite && value > 0
+          }
+          precondition(["9.3679e-05", "0.000203863", "2", "1.2E+3"].allSatisfy(validTime))
+          for bad in ["", ".", "1..5", "1e", "1e+", "1e999", "nan", "inf", "0", "-0", "-1", "0x1p0"] {
+              precondition(!validTime(bad))
+          }
+          let lines = ProcessInfo.processInfo.environment["CLI_OUTPUT"]!.components(separatedBy: "\n")
+          let record = lines.first { $0.hasPrefix("yellowcub_") }!
+          let elapsed = record.components(separatedBy: ";")[2]
+          guard validTime(elapsed), lines.contains(where: { $0.hasPrefix("Passes: 3, Time: \(elapsed), ") }) else {
+              fatalError("Expected a matching positive finite elapsed time in both output lines")
+          }
+          print("Verified elapsed time \(elapsed)")
+          TIME
             checksum=$(echo "$output" | sed -n 's/^.*Checksum: //p')
             if [ "$variant" = A ]; then expected=$checksum; else test "$checksum" = "$expected"; fi
           done
