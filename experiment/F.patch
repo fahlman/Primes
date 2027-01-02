@@ -1,0 +1,177 @@
+--- a/Sources/PrimeSieveSwift/PrimeSieve.swift
++++ b/Sources/PrimeSieveSwift/PrimeSieve.swift
+@@ -58,1 +58,1 @@
+-                    markDenseMultiples(of: p, from: square, using: .wide, descending: descending)
++                    markDenseMultiples(of: p, from: square, using: Wide.self, descending: descending)
+@@ -60,1 +60,1 @@
+-                    markDenseMultiples(of: p, from: square, using: .word, descending: descending)
++                    markDenseMultiples(of: p, from: square, using: Word.self, descending: descending)
+@@ -62,1 +62,1 @@
+-                    markDenseMultiples(of: p, from: square, using: .vector, descending: descending)
++                    markDenseMultiples(of: p, from: square, using: Vector.self, descending: descending)
+@@ -104,1 +104,1 @@
+-            markDenseMultiples(of: p, from: square, using: .spaced, descending: descending)
++            markDenseMultiples(of: p, from: square, using: Spaced.self, descending: descending)
+@@ -220,78 +220,84 @@
+-    /// The call site selects one schedule. Its chunk size determines which addresses
+-    /// are safe for that schedule, so callers cannot supply a width independently.
+-    private enum Schedule {
+-        case wide, word, vector
+-        #if arch(arm64)
+-        case spaced
+-        #endif
+-
+-        var chunkBits: Int {
+-            switch self {
+-            case .wide: return 256
+-            case .word: return 64
+-            case .vector: return 128
+-            #if arch(arm64)
+-            case .spaced: return 64
+-            #endif
+-            }
+-        }
+-    }
+-
+-    /// A complete group spans p chunks. First mark up to the next aligned multiple,
+-    /// then sweep whole groups in the requested direction and handle the remainder.
+-    @inline(__always)
+-    private func markDenseMultiples(
+-        of p: Int, from square: Int, using schedule: Schedule, descending: Bool
+-    ) {
+-        let chunkBits = schedule.chunkBits
+-        // Factors above 64 mark through the entire last allocated byte, including
+-        // padding (for example 1,000,001 is marked by factor 101).
+-        let bitEnd = p < 64 ? oddCount : byteCount << 3
+-
+-        // Odd p is coprime to the chunk size. At least one of the first
+-        // chunkBits multiples is aligned, so the bound below guarantees every
+-        // chunk touched by a generated start fits. Spaced groups start singly.
+-        var bit = square
+-        if bit + (chunkBits - 1) * p < bitEnd && p < 112 {
+-            bit = chunkBits == 256 ? markWideStart(of: p) : chunkBits == 64 ? markWordStart(of: p) : markVectorStart(of: p)
+-        } else {
+-            while bit < bitEnd && bit & (chunkBits - 1) != 0 {
+-                storage[bit >> 3] |= UInt8(1) << (bit & 7)
+-                bit += p
+-            }
+-            guard bit < bitEnd else { return }
+-        }
+-
+-        // From a boundary, as many successive multiples as a chunk has bits span p
+-        // chunks, and the next multiple starts the next group of p chunks. Fewer than
+-        // p complete chunks remain after the last group, plus any partial one.
+-        let groups = (bitEnd / chunkBits - bit / chunkBits) / p
+-        let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: chunkBits / 8 * p, descending: descending)
+-        let tail = bit + groups * chunkBits * p
+-
+-        if descending { markTail() }
+-        switch schedule {
+-        case .wide: markWideGroups(of: p, sweep)
+-        case .word: markWordGroups(of: p, sweep)
+-        case .vector: markVectorGroups(of: p, sweep)
+-        #if arch(arm64)
+-        case .spaced: markSpacedGroups(of: p, sweep)
+-        #endif
+-        }
+-        if !descending { markTail() }
+-
+-        /// Only the wide schedule benefits from finishing in whole chunks,
+-        /// and only outside arm64. The final incomplete chunk always uses singles.
+-        @inline(__always)
+-        func markTail() {
+-            #if arch(arm64)
+-            markSingles(of: p, from: tail, to: bitEnd)
+-            #else
+-            guard chunkBits == 256 else { return markSingles(of: p, from: tail, to: bitEnd) }
+-            let chunks = bitEnd / 256 - tail / 256
+-            markWideTail(of: p, at: tail >> 3, chunks: chunks)
+-            markSingles(of: p, from: tail + (256 * chunks + p - 1) / p * p, to: bitEnd)
+-            #endif
+-        }
+-    }
+-
++    private protocol Schedule {
++        static var chunkBits: Int { get }
++        static func markGroups(in sieve: PrimeSieve, of p: Int, _ sweep: Sweep)
++    }
++
++    private enum Wide: Schedule {
++        static var chunkBits: Int { 256 }
++        static func markGroups(in sieve: PrimeSieve, of p: Int, _ sweep: Sweep) {
++            sieve.markWideGroups(of: p, sweep)
++        }
++    }
++
++    private enum Word: Schedule {
++        static var chunkBits: Int { 64 }
++        static func markGroups(in sieve: PrimeSieve, of p: Int, _ sweep: Sweep) {
++            sieve.markWordGroups(of: p, sweep)
++        }
++    }
++
++    private enum Vector: Schedule {
++        static var chunkBits: Int { 128 }
++        static func markGroups(in sieve: PrimeSieve, of p: Int, _ sweep: Sweep) {
++            sieve.markVectorGroups(of: p, sweep)
++        }
++    }
++
++    #if arch(arm64)
++    private enum Spaced: Schedule {
++        static var chunkBits: Int { 64 }
++        static func markGroups(in sieve: PrimeSieve, of p: Int, _ sweep: Sweep) {
++            sieve.markSpacedGroups(of: p, sweep)
++        }
++    }
++    #endif
++
++    @inline(__always)
++    private func markDenseMultiples<S: Schedule>(
++        of p: Int, from square: Int, using schedule: S.Type, descending: Bool
++    ) {
++        let chunkBits = S.chunkBits
++        // Factors above 64 mark through the entire last allocated byte, including
++        // padding (for example 1,000,001 is marked by factor 101).
++        let bitEnd = p < 64 ? oddCount : byteCount << 3
++
++        // Odd p is coprime to the chunk size. At least one of the first
++        // chunkBits multiples is aligned, so the bound below guarantees every
++        // chunk touched by a generated start fits. Spaced groups start singly.
++        var bit = square
++        if bit + (chunkBits - 1) * p < bitEnd && p < 112 {
++            bit = chunkBits == 256 ? markWideStart(of: p) : chunkBits == 64 ? markWordStart(of: p) : markVectorStart(of: p)
++        } else {
++            while bit < bitEnd && bit & (chunkBits - 1) != 0 {
++                storage[bit >> 3] |= UInt8(1) << (bit & 7)
++                bit += p
++            }
++            guard bit < bitEnd else { return }
++        }
++
++        // From a boundary, as many successive multiples as a chunk has bits span p
++        // chunks, and the next multiple starts the next group of p chunks. Fewer than
++        // p complete chunks remain after the last group, plus any partial one.
++        let groups = (bitEnd / chunkBits - bit / chunkBits) / p
++        let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: chunkBits / 8 * p, descending: descending)
++        let tail = bit + groups * chunkBits * p
++
++        if descending { markTail() }
++        S.markGroups(in: self, of: p, sweep)
++        if !descending { markTail() }
++
++        /// Only the wide schedule benefits from finishing in whole chunks,
++        /// and only outside arm64. The final incomplete chunk always uses singles.
++        @inline(__always)
++        func markTail() {
++            #if arch(arm64)
++            markSingles(of: p, from: tail, to: bitEnd)
++            #else
++            guard chunkBits == 256 else { return markSingles(of: p, from: tail, to: bitEnd) }
++            let chunks = bitEnd / 256 - tail / 256
++            markWideTail(of: p, at: tail >> 3, chunks: chunks)
++            markSingles(of: p, from: tail + (256 * chunks + p - 1) / p * p, to: bitEnd)
++            #endif
++        }
++    }
++
