@@ -1,3 +1,4 @@
+import _Builtin_intrinsics.intel.immintrin
 // Each pass owns a fresh odd-only Eratosthenes sieve. Bit i represents 2i + 3,
 // so the next odd multiple of p is p bits away. A set bit means composite.
 final class PrimeSieve {
@@ -444,26 +445,26 @@ private func sweep(
 private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int, width: Int) {
     if width == 512 {
         var chunk = base.loadUnaligned(fromByteOffset: index &* 64, as: SIMD8<UInt64>.self)
-        chunk[0] = marked(chunk[0], word: index &* 8, from: start, of: p)
-        chunk[1] = marked(chunk[1], word: index &* 8 &+ 1, from: start, of: p)
-        chunk[2] = marked(chunk[2], word: index &* 8 &+ 2, from: start, of: p)
-        chunk[3] = marked(chunk[3], word: index &* 8 &+ 3, from: start, of: p)
-        chunk[4] = marked(chunk[4], word: index &* 8 &+ 4, from: start, of: p)
-        chunk[5] = marked(chunk[5], word: index &* 8 &+ 5, from: start, of: p)
-        chunk[6] = marked(chunk[6], word: index &* 8 &+ 6, from: start, of: p)
-        chunk[7] = marked(chunk[7], word: index &* 8 &+ 7, from: start, of: p)
+        markLane(&chunk, 0, word: index &* 8, from: start, of: p)
+        markLane(&chunk, 1, word: index &* 8 &+ 1, from: start, of: p)
+        markLane(&chunk, 2, word: index &* 8 &+ 2, from: start, of: p)
+        markLane(&chunk, 3, word: index &* 8 &+ 3, from: start, of: p)
+        markLane(&chunk, 4, word: index &* 8 &+ 4, from: start, of: p)
+        markLane(&chunk, 5, word: index &* 8 &+ 5, from: start, of: p)
+        markLane(&chunk, 6, word: index &* 8 &+ 6, from: start, of: p)
+        markLane(&chunk, 7, word: index &* 8 &+ 7, from: start, of: p)
         base.storeBytes(of: chunk, toByteOffset: index &* 64, as: SIMD8<UInt64>.self)
     } else if width == 256 {
         var chunk = base.loadUnaligned(fromByteOffset: index &* 32, as: SIMD4<UInt64>.self)
-        chunk[0] = marked(chunk[0], word: index &* 4, from: start, of: p)
-        chunk[1] = marked(chunk[1], word: index &* 4 &+ 1, from: start, of: p)
-        chunk[2] = marked(chunk[2], word: index &* 4 &+ 2, from: start, of: p)
-        chunk[3] = marked(chunk[3], word: index &* 4 &+ 3, from: start, of: p)
+        markLane(&chunk, 0, word: index &* 4, from: start, of: p)
+        markLane(&chunk, 1, word: index &* 4 &+ 1, from: start, of: p)
+        markLane(&chunk, 2, word: index &* 4 &+ 2, from: start, of: p)
+        markLane(&chunk, 3, word: index &* 4 &+ 3, from: start, of: p)
         base.storeBytes(of: chunk, toByteOffset: index &* 32, as: SIMD4<UInt64>.self)
     } else if width == 128 {
         var chunk = base.loadUnaligned(fromByteOffset: index &* 16, as: SIMD2<UInt64>.self)
-        chunk[0] = marked(chunk[0], word: index &* 2, from: start, of: p)
-        chunk[1] = marked(chunk[1], word: index &* 2 &+ 1, from: start, of: p)
+        markLane(&chunk, 0, word: index &* 2, from: start, of: p)
+        markLane(&chunk, 1, word: index &* 2 &+ 1, from: start, of: p)
         base.storeBytes(of: chunk, toByteOffset: index &* 16, as: SIMD2<UInt64>.self)
     } else {
         let word = base.loadUnaligned(fromByteOffset: index &* 8, as: UInt64.self)
@@ -476,14 +477,64 @@ private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start
 @inline(always)
 private func marked(_ value: UInt64, word: Int, from start: Int, of p: Int) -> UInt64 {
     var value = UInt64(littleEndian: value)
-    // From the first multiple at or after this word, as an offset in the word.
-    let gap = word &* 64 &- start
-    var bit = gap > 0 ? p &- 1 &- Int(UInt(bitPattern: gap &- 1) % UInt(bitPattern: p)) : 0 &- gap
+    var bit = firstBit(inWord: word, from: start, of: p)
     while bit < 64 {
         value |= 1 &<< bit
         bit &+= p
     }
     return value.littleEndian
+}
+
+/// The first multiple of p at or after a 64-bit word, as an offset in that word, counting
+/// from bit `start`.
+@inline(always)
+private func firstBit(inWord word: Int, from start: Int, of p: Int) -> Int {
+    let gap = word &* 64 &- start
+    return gap > 0 ? p &- 1 &- Int(UInt(bitPattern: gap &- 1) % UInt(bitPattern: p)) : 0 &- gap
+}
+
+/// Marks the multiples of p in one 64-bit lane of a chunk. Above 64 a lane has at most one,
+/// marked with an OR of the whole chunk, so the compiler keeps the chunk in one piece even
+/// when some lanes have none. It must be no loop, and no generic `|`, which works by lane.
+@inline(always)
+private func markLane(_ chunk: inout SIMD4<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
+    if p < 64 {
+        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
+        return
+    }
+    let bit = firstBit(inWord: word, from: start, of: p)
+    if bit < 64 {
+        let mark = (UInt64(1) &<< bit).littleEndian
+        chunk = whole(chunk, SIMD4(lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0))
+    }
+}
+
+@inline(always)
+private func markLane(_ chunk: inout SIMD2<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
+    if p < 64 {
+        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
+        return
+    }
+    let bit = firstBit(inWord: word, from: start, of: p)
+    if bit < 64 {
+        let mark = (UInt64(1) &<< bit).littleEndian
+        chunk = whole(chunk, SIMD2(lane == 0 ? mark : 0, lane == 1 ? mark : 0))
+    }
+}
+
+@inline(always)
+private func markLane(_ chunk: inout SIMD8<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
+    if p < 64 {
+        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
+        return
+    }
+    let bit = firstBit(inWord: word, from: start, of: p)
+    if bit < 64 {
+        let mark = (UInt64(1) &<< bit).littleEndian
+        chunk = whole(chunk, SIMD8(
+            lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0,
+            lane == 4 ? mark : 0, lane == 5 ? mark : 0, lane == 6 ? mark : 0, lane == 7 ? mark : 0))
+    }
 }
 
 /// Calls `body` with 0, 1, 2, … below `count`, as separate calls instead of a loop. The
@@ -508,6 +559,20 @@ private func writeOut(_ count: Int, most: Int, _ body: (Int) -> Void) {
         eight(112); eight(120); eight(128); eight(136); eight(144); eight(152); eight(160); eight(168); eight(176)
         eight(184); eight(192); eight(200); eight(208); eight(216); eight(224); eight(232); eight(240); eight(248)
     }
+}
+
+/// One OR of a whole chunk, as a processor instruction. Swift's own `|` works lane by lane.
+@inline(always)
+private func whole(_ a: SIMD2<UInt64>, _ b: SIMD2<UInt64>) -> SIMD2<UInt64> {
+    unsafeBitCast(_mm_or_si128(unsafeBitCast(a, to: __m128i.self), unsafeBitCast(b, to: __m128i.self)), to: SIMD2<UInt64>.self)
+}
+@inline(always)
+private func whole(_ a: SIMD4<UInt64>, _ b: SIMD4<UInt64>) -> SIMD4<UInt64> {
+    unsafeBitCast(_mm256_or_si256(unsafeBitCast(a, to: __m256i.self), unsafeBitCast(b, to: __m256i.self)), to: SIMD4<UInt64>.self)
+}
+@inline(always)
+private func whole(_ a: SIMD8<UInt64>, _ b: SIMD8<UInt64>) -> SIMD8<UInt64> {
+    unsafeBitCast(_mm512_or_si512(unsafeBitCast(a, to: __m512i.self), unsafeBitCast(b, to: __m512i.self)), to: SIMD8<UInt64>.self)
 }
 @_cdecl("w256p67") public func w256p67(_ s: UnsafeMutablePointer<UInt8>, _ end: Int) { sweep(s, of: 67, to: end, width: 256, most: 112) }
 @_cdecl("w256p79") public func w256p79(_ s: UnsafeMutablePointer<UInt8>, _ end: Int) { sweep(s, of: 79, to: end, width: 256, most: 112) }
