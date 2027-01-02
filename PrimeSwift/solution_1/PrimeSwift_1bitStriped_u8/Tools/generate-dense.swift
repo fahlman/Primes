@@ -196,6 +196,9 @@ func validateDispatch(_ code: String) throws {
             var square = 3
             while square < oddCount {
                 let candidate = (p - 3) / 2
+                #if CHECK_INITIALIZATION
+                precondition(candidate >> 3 < checkedEnd)
+                #endif
                 if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {
                     if p < \(wide.boundToken) {
                         \(wide.dispatch)
@@ -208,8 +211,12 @@ func validateDispatch(_ code: String) throws {
                     }
                 }
                 square += 2 * p + 2
+                #if CHECK_INITIALIZATION
+                precondition(checkedEnd == byteCount)
+                #endif
                 p += 2
             }
+            zeroThrough(byteCount)
         }
     """
     try requireOnce(discovery, in: code, label: "runtime-tested dispatch and square step")

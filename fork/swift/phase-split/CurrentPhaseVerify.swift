@@ -70,6 +70,11 @@ struct CurrentPhaseVerify {
             state = state &* 6_364_136_223_846_793_005 &+ 1
             limits.insert(Int(state % 100_001))
         }
+        // Include the alignment guard, first aligned boundary, first two
+        // complete wide groups and all remainders within a 32-byte chunk.
+        for boundary in [3 + 255 * 3, 768, 1_536, 2_304] {
+            for delta in -32...512 { limits.insert(2 * boundary + delta) }
+        }
         var checks = 0
         for limit in limits.sorted() {
             let oddCount = limit >= 3 ? (limit - 1) / 2 : 0
@@ -82,6 +87,24 @@ struct CurrentPhaseVerify {
                 let sieve = CurrentPhaseSieve(limit: limit)
                 sieve.runSieve(throughFactor: cap)
                 let expected = reference(limit: limit, throughFactor: cap)
+                #if CHECK_INITIALIZATION
+                precondition(sieve.checkedEnd == byteCount)
+                let raw = HistoricalPhaseSieve8f108f5(limit: limit)
+                raw.runSieve(throughFactor: cap)
+                if byteCount > 0 {
+                    raw.withStorage { wanted in
+                        sieve.withStorage { actual in
+                            precondition(memcmp(wanted!, actual!, byteCount) == 0,
+                                         "Partial raw mismatch at \(limit), cap \(cap)")
+                        }
+                    }
+                }
+                if cap < 3 { precondition(sieve.fusedBytes == 0) }
+                if limit == 1_000_000 && cap == 3 {
+                    precondition(sieve.fusedBytes == 62_400)
+                    print("Verified 62,400 directly initialized bytes in the first sweep.")
+                }
+                #endif
                 sieve.withStorage { storage in
                     precondition((storage == nil) == (byteCount == 0))
                     for bit in 0..<oddCount {
@@ -113,6 +136,37 @@ struct CurrentPhaseVerify {
                 }
                 checks += 1
             }
+            #if CHECK_INITIALIZATION
+            // Teardown with only the discovery prefix initialized.
+            do {
+                let unused = PrimeSieve(limit: limit)
+                precondition(unused.checkedEnd == min(byteCount, 1))
+            }
+            let before = PrimeSieve(limit: limit)
+            let candidates = before.primes()
+            let odds = stride(from: 3, through: limit, by: 2)
+            precondition(candidates == (limit >= 2 ? [2] : []) + Array(odds))
+            precondition(before.checkedEnd == byteCount)
+            before.runSieve()
+            precondition(before.fusedBytes == 0)
+            let direct = PrimeSieve(limit: limit)
+            direct.runSieve()
+            let bytesWritten = direct.fusedBytes
+            direct.runSieve()
+            precondition(direct.fusedBytes == bytesWritten)
+            precondition(direct.primes() == before.primes())
+            let prefetched = CurrentPhaseSieve(limit: limit)
+            prefetched.withStorage { _ in }
+            prefetched.runSieve(throughFactor: 3)
+            prefetched.runSieve(throughFactor: .max)
+            precondition(prefetched.fusedBytes == 0)
+            if byteCount > 0 {
+                direct.withStorage { expected in
+                    before.withStorage { precondition(memcmp(expected!, $0!, byteCount) == 0) }
+                    prefetched.withStorage { precondition(memcmp(expected!, $0!, byteCount) == 0) }
+                }
+            }
+            #endif
             let allocated = CurrentPhaseSieve(limit: limit)
             allocated.withStorage { storage in
                 for byte in 0..<byteCount {

@@ -7,6 +7,13 @@ final class PrimeSieve {
     private let oddCount: Int
     private let byteCount: Int
     private let storage: UnsafeMutablePointer<UInt8>
+    // Only this contiguous prefix may be read. The suffix is bound but unwritten.
+    private var initialized = 0
+
+    #if CHECK_INITIALIZATION
+    private(set) var checkedEnd = 0
+    private(set) var fusedBytes = 0
+    #endif
 
     /// Logical counts only; an empty sieve still allocates one physical byte.
     struct StorageLayout {
@@ -35,11 +42,39 @@ final class PrimeSieve {
         storage = UnsafeMutableRawPointer
             .allocate(byteCount: capacity, alignment: 64)
             .bindMemory(to: UInt8.self, capacity: capacity)
-        storage.initialize(repeating: 0, count: byteCount)
+        #if CHECK_INITIALIZATION
+        // Dirty the allocation, then end the temporary values' lifetimes.
+        poison(storage, count: byteCount)
+        for i in 0..<byteCount { precondition(storage[i] == 0xA5) }
+        storage.deinitialize(count: byteCount)
+        #endif
+        // The first candidate must be read from the sieve, even on a fresh pass.
+        zeroThrough(min(1, byteCount))
+    }
+
+    #if CHECK_INITIALIZATION
+    @inline(never)
+    private func poison(_ bytes: UnsafeMutablePointer<UInt8>, count: Int) {
+        bytes.initialize(repeating: 0xA5, count: count)
+    }
+    #endif
+
+    private func zeroThrough(_ end: Int) {
+        guard end > initialized else { return }
+        precondition(end <= byteCount)
+        #if CHECK_INITIALIZATION
+        precondition(checkedEnd == initialized)
+        checkedEnd = end
+        #endif
+        storage.advanced(by: initialized).initialize(repeating: 0, count: end - initialized)
+        initialized = end
     }
 
     deinit {
-        storage.deinitialize(count: byteCount)
+        #if CHECK_INITIALIZATION
+        precondition(checkedEnd == initialized)
+        #endif
+        storage.deinitialize(count: initialized)
         storage.deallocate()
     }
 
@@ -50,6 +85,9 @@ final class PrimeSieve {
         var square = 3
         while square < oddCount {
             let candidate = (p - 3) / 2
+            #if CHECK_INITIALIZATION
+            precondition(candidate >> 3 < checkedEnd)
+            #endif
             if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {
                 // Test every odd candidate here. Generated cases include composites
                 // such as 9 so the code never needs a precomputed list of primes.
@@ -65,8 +103,13 @@ final class PrimeSieve {
                 }
             }
             square += 2 * p + 2
+            #if CHECK_INITIALIZATION
+            precondition(checkedEnd == byteCount)
+            #endif
             p += 2
         }
+        // Includes small limits and diagnostic caps below the first factor.
+        zeroThrough(byteCount)
     }
 
     /// The byte offsets of equal groups that lie end to end, in marking order.
@@ -79,6 +122,9 @@ final class PrimeSieve {
     /// Marks single multiples of p from bit `start` up to bit `end`.
     @inline(__always)
     private func markSingles(of p: Int, from start: Int, to end: Int) {
+        #if CHECK_INITIALIZATION
+        precondition(checkedEnd == byteCount)
+        #endif
         var bit = start
         while bit < end {
             storage[bit >> 3] |= UInt8(1) << (bit & 7)
@@ -216,6 +262,18 @@ final class PrimeSieve {
         // (for example, 101 marks 1,000,001 when the limit is one million).
         let bitEnd = p < 64 ? oddCount : byteCount << 3
 
+        // A fresh wide sweep overwrites complete groups. Only its prefix and
+        // tail need zeroing. With no aligned group, use the ordinary zeroed path.
+        if initialized < byteCount {
+            if schedule == .wide && square + (chunkBits - 1) * p < bitEnd {
+                var boundary = square
+                while boundary & (chunkBits - 1) != 0 { boundary += p }
+                zeroThrough(boundary >> 3)
+            } else {
+                zeroThrough(byteCount)
+            }
+        }
+
         // Odd p is coprime to the chunk size. At least one of the first
         // chunkBits multiples is aligned, so the bound below guarantees every
         // chunk touched by a generated start fits. Spaced groups start singly.
@@ -223,6 +281,9 @@ final class PrimeSieve {
         if bit + (chunkBits - 1) * p < bitEnd && p < {{START_UPPER_BOUND}} {
             bit = chunkBits == 256 ? markWideStart(of: p) : chunkBits == 64 ? markWordStart(of: p) : markVectorStart(of: p)
         } else {
+            #if CHECK_INITIALIZATION
+            precondition(checkedEnd == byteCount)
+            #endif
             while bit < bitEnd && bit & (chunkBits - 1) != 0 {
                 storage[bit >> 3] |= UInt8(1) << (bit & 7)
                 bit += p
@@ -245,6 +306,7 @@ final class PrimeSieve {
         #endif
         }
 
+        zeroThrough(byteCount)
         // Only the non-arm64 wide path handles whole chunks in the tail.
         // The last incomplete chunk always uses individual marks.
         #if arch(arm64)
@@ -289,6 +351,27 @@ final class PrimeSieve {
     /// individually and stores that chunk once. `first` holds the bit offset of the
     /// first multiple in, or after, each of its four 64-bit lanes.
     private func markWideGroups(of p: Int, _ sweep: Sweep) {
+        let fresh = initialized < byteCount
+        if fresh {
+            precondition(sweep.start == initialized && sweep.stop <= byteCount)
+        }
+        defer {
+            if fresh { initialized = sweep.stop }
+            #if CHECK_INITIALIZATION
+            precondition(checkedEnd == initialized)
+            #endif
+        }
+
+        // Only whole groups can start from zero. Starts and tails update
+        // initialized bytes and use the instance method directly.
+        @inline(__always)
+        func markWideWord(
+            _ group: UnsafeMutableRawPointer, _ chunk: Int,
+            first a: Int, _ b: Int, _ c: Int, _ d: Int, step stride: Int
+        ) {
+            self.markWideWord(group, chunk, first: a, b, c, d, step: stride, initializing: fresh)
+        }
+
         let bytes = UnsafeMutableRawPointer(storage)
         var offset = sweep.start
         // INSERT GENERATED DENSE 256
@@ -353,15 +436,33 @@ final class PrimeSieve {
     @inline(__always)
     private func markWideWord(
         _ group: UnsafeMutableRawPointer, _ chunk: Int,
-        first a: Int, _ b: Int, _ c: Int, _ d: Int, step p: Int
+        first a: Int, _ b: Int, _ c: Int, _ d: Int, step p: Int, initializing: Bool = false
     ) {
         let offset = chunk * 32
-        var value = group.loadUnaligned(fromByteOffset: offset, as: SIMD4<UInt64>.self)
+        #if CHECK_INITIALIZATION
+        let location = UnsafeMutableRawPointer(storage).distance(to: group) + offset
+        precondition(location >= 0 && location + 32 <= byteCount)
+        if initializing {
+            precondition(location == checkedEnd)
+            checkedEnd += 32
+            fusedBytes += 32
+        } else {
+            precondition(location + 32 <= checkedEnd)
+        }
+        #endif
+        var value = initializing ? SIMD4<UInt64>.zero
+            : group.loadUnaligned(fromByteOffset: offset, as: SIMD4<UInt64>.self)
         value[0] = marked(value[0], first: a, step: p)
         value[1] = marked(value[1], first: b, step: p)
         value[2] = marked(value[2], first: c, step: p)
         value[3] = marked(value[3], first: d, step: p)
-        group.storeBytes(of: value, toByteOffset: offset, as: SIMD4<UInt64>.self)
+        if initializing {
+            withUnsafeBytes(of: value) { bytes in
+                group.advanced(by: offset).copyMemory(from: bytes.baseAddress!, byteCount: 32)
+            }
+        } else {
+            group.storeBytes(of: value, toByteOffset: offset, as: SIMD4<UInt64>.self)
+        }
     }
 
     /// A 128-bit local value with two UInt64 lanes. Each multiple receives its own
@@ -387,6 +488,7 @@ final class PrimeSieve {
     }
 
     func primes() -> [Int] {
+        zeroThrough(byteCount)
         guard limit >= 2 else { return [] }
         var result = [2]
         for byte in 0..<byteCount {
@@ -404,6 +506,7 @@ final class PrimeSieve {
     }
 
     func withStorage<R>(_ body: (UnsafeRawPointer?) -> R) -> R {
-        body(byteCount == 0 ? nil : UnsafeRawPointer(storage))
+        zeroThrough(byteCount)
+        return body(byteCount == 0 ? nil : UnsafeRawPointer(storage))
     }
 }
