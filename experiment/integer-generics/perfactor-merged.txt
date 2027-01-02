@@ -1,0 +1,14 @@
+
+extension PrimeSieve {
+    private func markMultiples(of p: Int, from square: Int) {
+        if p < 32 {
+            markDenseMultiples(of: p, from: square, using: .wide)
+        } else if p < 64 {
+            markDenseMultiples(of: p, from: square, using: .word)
+        } else if p < 112 {
+            markDenseMultiples(of: p, from: square, using: .vector)
+        } else {
+            markSparseMultiples(of: p, from: square)
+        }
+    }
+}
