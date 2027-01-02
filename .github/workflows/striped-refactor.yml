@@ -4,7 +4,7 @@ name: Striped Swift verification and paired comparison
 on:
   push:
     branches:
-      - 'codex/swift-refactor'
+      - 'claude/refactor-linux-check'
 
 permissions:
   contents: read
