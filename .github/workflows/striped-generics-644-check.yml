@@ -1,0 +1,227 @@
+name: Check and compare the specialized Swift 6.4.4 sieve
+# Only select the compiler containers and orchestrate the Swift checks and comparisons.
+on:
+  push:
+    branches: [codex/swift-isolate]
+    paths: [.github/workflows/striped-generics-644-check.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Correctness on ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    if: github.repository == 'fahlman/Primes'
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86-64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    env:
+      PKG: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+      SIEVE: Sources/PrimeSieveSwift/PrimeSieve.swift
+      MERGED: 0688bea0f854b7f9088e355bc3b45d2cbdf9bb26
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 43f2d76261f32d4a51547c0c002a3a61558c4fd7
+          sparse-checkout: experiment/value-644
+          path: study
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.MERGED }}
+          path: baseline
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift
+          persist-credentials: false
+      - name: Prepare the verified release sources
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          test "$(git -C study rev-parse HEAD)" = 43f2d76261f32d4a51547c0c002a3a61558c4fd7
+          test "$(git -C baseline rev-parse HEAD)" = "$MERGED"
+          test "$(git -C baseline rev-parse HEAD:PrimeSwift/solution_1)" = 5d694751184a77c59012f807c09397e50229a310
+          mkdir -p candidate/PrimeSwift
+          cp -a baseline/PrimeSwift/solution_1 candidate/PrimeSwift/
+          cp -a baseline/fork candidate/
+          cp study/experiment/value-644/PrimeSieve.swift "candidate/$PKG/$SIEVE"
+          diff -qr --exclude=PrimeSieve.swift baseline/PrimeSwift/solution_1 candidate/PrimeSwift/solution_1
+          echo "90e60f1ca7485d6d729e06adb1b2a53cca13540484c22b65cad048a22167a699  baseline/$PKG/$SIEVE" > evidence/inputs.sha256
+          echo "85dbe42f8e381fd936c50819f8f028d0d799cc51ff5cf1a1cd92348dc8e1227c  candidate/$PKG/$SIEVE" >> evidence/inputs.sha256
+          sha256sum -c evidence/inputs.sha256
+          docker pull swift:6.4.4
+          docker image inspect swift:6.4.4 --format '{{json .RepoDigests}}' | tee evidence/image.txt
+          docker run --rm --network none swift:6.4.4 swift --version
+      - name: Check all marks, full prime lists, raw flags, partial phases and CLI
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker run --rm -i -v "$PWD/candidate:/w" -w /w -e PACKAGE="$PKG" \
+            -v /tmp/primes-timing.lock:/tmp/primes-timing.lock:ro swift:6.4.4 bash -seu <<'CHECKS' 2>&1 | tee evidence/checks.txt
+            sieve="$PACKAGE/Sources/PrimeSieveSwift/PrimeSieve.swift"
+            phase=fork/swift/phase-split
+            asan="-O -sanitize=address"
+            timed="-O -whole-module-optimization -target-cpu native"
+            swiftc $asan "$sieve" "$PACKAGE/Tools/Verify.swift" -o /tmp/a1 & p1=$!
+            swiftc $asan "$sieve" $phase/PhaseSieve.swift $phase/PhaseVerify.swift -o /tmp/a2 & p2=$!
+            swiftc $timed "$sieve" "$PACKAGE/Tools/Verify.swift" -o /tmp/t1 & p3=$!
+            swiftc $timed "$sieve" $phase/PhaseSieve.swift $phase/PhaseVerify.swift -o /tmp/t2 & p4=$!
+            wait $p1; wait $p2; wait $p3; wait $p4
+            /tmp/a1 & p1=$!
+            /tmp/a2 & p2=$!
+            /tmp/t1 & p3=$!
+            /tmp/t2 & p4=$!
+            wait $p1; wait $p2; wait $p3; wait $p4
+          swift build -c release --package-path "$PACKAGE" -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native
+          swift fork/swift/check-striped-runner.swift "$PACKAGE/.build/release/PrimeSieveSwift"
+          cd fork/swift/phase-split
+          cat > /tmp/AdaptTrace.swift <<'ADAPT'
+          import Foundation
+          func update(_ name: String, _ changes: [(String, String)]) throws {
+              var source = try String(contentsOfFile: name, encoding: .utf8)
+              for (before, after) in changes {
+                  let parts = source.components(separatedBy: before)
+                  precondition(parts.count == 2, before)
+                  source = parts.joined(separator: after)
+              }
+              try source.write(toFile: name, atomically: true, encoding: .utf8)
+          }
+          try update("GenerateMarkTrace.swift", [
+              (#"replace(single, with: "trace.mark(bit); " + single, count: 2)"#,
+               #"replace("            " + single, with: "            trace.mark(bit); " + single)"# + "\n" +
+               #"replace("sieve." + single, with: "trace.mark(bit); sieve." + single)"#),
+              ("markWideTail(of: p, at: tail >> 3, chunks: chunks)", "for index in 0..<chunks {")
+          ])
+          let functions = ["chunk", "mark", "fullGroup"]
+          let extra = functions.map {
+              "            (\"static func \($0)(_ sieve: PrimeSieve\", \"static func \($0)(_ sieve: CurrentPhaseSieve\"),"
+          }
+          try update("GenerateCurrentPhaseSieve.swift", [
+              ("let substitutions = [", "let substitutions = [\n" + extra.joined(separator: "\n"))
+          ])
+          ADAPT
+          swift /tmp/AdaptTrace.swift
+          cd ..
+          swift --version
+          sieve=../../$PACKAGE/Sources/PrimeSieveSwift/PrimeSieve.swift
+          mkdir -p .build/mark-order
+          swift phase-split/GenerateMarkTrace.swift "$sieve" .build/mark-order/main.swift
+          swiftc -O -whole-module-optimization .build/mark-order/main.swift -o .build/mark-order/check
+          .build/mark-order/check
+          sh phase-split/build-current.sh .build/phase
+          .build/phase/phase-current --check
+          build() {
+            swiftc $1 "$sieve" .build/phase/inputs/CurrentPhaseSieve.swift .build/phase/inputs/CurrentPhaseIdentity.swift \
+              phase-split/PhaseSourceGuard.swift phase-split/PhaseSieve.swift phase-split/CurrentPhaseVerify.swift -o "$2"
+          }
+          build '-O -sanitize=address' .build/phase/verify-asan & first=$!
+          build '-O -whole-module-optimization' .build/phase/verify-wmo & second=$!
+          wait $first; wait $second
+          # Foundation leaks 32 bytes here on Linux, with or without this change (Codex-F1 on #74).
+          ASAN_OPTIONS=detect_leaks=0 .build/phase/verify-asan
+          .build/phase/verify-wmo
+          CHECKS
+          sha256sum -c evidence/inputs.sha256
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: check-${{ matrix.arch }}
+          path: evidence
+          if-no-files-found: error
+
+  compare:
+    needs: check
+    name: Six pairs on ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    if: github.repository == 'fahlman/Primes'
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86-64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    env:
+      PKG: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+      SIEVE: Sources/PrimeSieveSwift/PrimeSieve.swift
+      MERGED: 0688bea0f854b7f9088e355bc3b45d2cbdf9bb26
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 43f2d76261f32d4a51547c0c002a3a61558c4fd7
+          sparse-checkout: experiment/value-644
+          path: study
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.MERGED }}
+          path: baseline
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift
+          persist-credentials: false
+      - name: Prepare the verified release sources
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          test "$(git -C study rev-parse HEAD)" = 43f2d76261f32d4a51547c0c002a3a61558c4fd7
+          test "$(git -C baseline rev-parse HEAD)" = "$MERGED"
+          test "$(git -C baseline rev-parse HEAD:PrimeSwift/solution_1)" = 5d694751184a77c59012f807c09397e50229a310
+          mkdir -p candidate/PrimeSwift
+          cp -a baseline/PrimeSwift/solution_1 candidate/PrimeSwift/
+          cp -a baseline/fork candidate/
+          cp study/experiment/value-644/PrimeSieve.swift "candidate/$PKG/$SIEVE"
+          diff -qr --exclude=PrimeSieve.swift baseline/PrimeSwift/solution_1 candidate/PrimeSwift/solution_1
+          echo "90e60f1ca7485d6d729e06adb1b2a53cca13540484c22b65cad048a22167a699  baseline/$PKG/$SIEVE" > evidence/inputs.sha256
+          echo "85dbe42f8e381fd936c50819f8f028d0d799cc51ff5cf1a1cd92348dc8e1227c  candidate/$PKG/$SIEVE" >> evidence/inputs.sha256
+          sha256sum -c evidence/inputs.sha256
+          docker pull swift:6.4.4
+          docker image inspect swift:6.4.4 --format '{{json .RepoDigests}}' | tee evidence/image.txt
+          docker run --rm --network none swift:6.4.4 swift --version
+      - name: Build both in release mode and run the matched pairs
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker pull swift:6.4.4-slim
+          docker image inspect swift:6.4.4-slim --format '{{json .RepoDigests}}' | tee -a evidence/image.txt
+          for v in baseline candidate; do
+            docker run --rm -v "$PWD/$v/PrimeSwift/solution_1:/opt/app" -w /opt/app swift:6.4.4 \
+              swift build -v --package-path PrimeSwift_1bitStriped_u8 -c release -Xswiftc -O -Xswiftc -whole-module-optimization \
+              -Xswiftc -target-cpu -Xswiftc native > "evidence/$v.build" 2>&1 || { tail -60 "evidence/$v.build"; exit 1; }
+            exe="$v/$PKG/.build/release/PrimeSieveSwift"
+            nm -nS --defined-only "$exe" > "evidence/$v.symbols"
+            sha256sum "$exe" >> evidence/binaries.sha256
+          done
+          sha256sum -c evidence/inputs.sha256
+          cat evidence/binaries.sha256
+          docker run --rm --network none -v "$PWD:/w:ro" -w /w -e PKG swift:6.4.4-slim sh -ec '
+            for v in baseline candidate; do
+              output=$("$v/$PKG/.build/release/PrimeSieveSwift" --time 0 2>&1)
+              echo "$output" | grep -Eq "^Passes: 1, Time: [0-9.e+-]+, Avg: [0-9.e+-]+, Threads: 1, Limit: 1000000, Count: 78498, Valid: true, Checksum: 72$"
+              echo "$output" | grep -Eq "^yellowcub_fahlman_striped_UInt8;1;[0-9.e+-]+;1;algorithm=base,faithful=yes,bits=1$"
+            done
+            round=0
+            for pair in "baseline candidate" "candidate baseline" "baseline candidate" "candidate baseline" "baseline candidate" "candidate baseline"; do
+              round=$((round+1))
+              for v in $pair; do
+                output=$("$v/$PKG/.build/release/PrimeSieveSwift" 2>&1)
+                echo "round=$round variant=$v :: $(printf "%s" "$output" | tr "\n" " ")"
+                echo "$output" | grep -Eq "^Passes: [1-9][0-9]*, Time: [0-9.]+, Avg: [0-9.e+-]+, Threads: 1, Limit: 1000000, Count: 78498, Valid: true, Checksum: [0-9]+$"
+                echo "$output" | grep -Eq "^yellowcub_fahlman_striped_UInt8;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=1$"
+              done
+            done' | tee evidence/runs.txt
+          test "$(grep -c '^round=' evidence/runs.txt)" -eq 12
+          sha256sum -c evidence/binaries.sha256
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: pairs-${{ matrix.arch }}
+          path: evidence
+          if-no-files-found: error
