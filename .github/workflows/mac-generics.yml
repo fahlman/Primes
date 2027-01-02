@@ -12,7 +12,11 @@ permissions:
 jobs:
   mac:
     if: github.repository == 'fahlman/Primes'
-    runs-on: macos-26
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-latest]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -25,8 +29,8 @@ jobs:
           ls -d /Applications/Xcode*.app
           newest=$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)
           export DEVELOPER_DIR="$newest/Contents/Developer"; xcrun swiftc --version
-          sieve=experiment/integer-generics/final.swift
-          for os in 10.15 15.0 26.0; do
-            echo "== macOS $os"; xcrun swiftc -O -whole-module-optimization -target arm64-apple-macosx$os $sieve PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/Verify.swift -o /tmp/verify-$os 2>&1 | grep -E 'error|warning' | sort | uniq -c | head -8 || true
+          sieve=experiment/integer-generics/chosen.swift
+          for os in 10.15 26.0; do
+            echo "== macOS $os"; xcrun swiftc $(cat experiment/integer-generics/chosen.flags) -O -whole-module-optimization -target arm64-apple-macosx$os $sieve PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/Verify.swift -o /tmp/verify-$os 2>&1 | grep -E 'error|warning' | sort | uniq -c | head -8 || true
             test -x /tmp/verify-$os && /tmp/verify-$os | tail -1 | cut -c1-120 || echo "not built for macOS $os"
           done
