@@ -3,19 +3,22 @@
 # only starts containers, compilers and the built programs.
 set -euo pipefail
 X=experiment/integer-generics; P=PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
-mkdir -p /tmp/work; : > /tmp/work/none
-cp $P/Sources/PrimeSieveSwift/PrimeSieve.swift /tmp/work/merged.swift; : > /tmp/work/merged.flags
-for v in "$@"; do cp $X/$v.swift /tmp/work/; cp $X/$v.flags /tmp/work/ 2>/dev/null || : > /tmp/work/$v.flags; done
-(cd /tmp/work; sha256sum *.swift; wc -l *.swift; grep . *.flags || true)
+mkdir -p /tmp/work
+cp $P/Sources/PrimeSieveSwift/PrimeSieve.swift /tmp/work/merged.swift
+cp $P/Package.swift /tmp/work/merged.package
+# Both versions are chosen.swift; their packages differ in the settings they pick.
+for v in "$@"; do cp $X/chosen.swift /tmp/work/$v.swift; cp $X/$v.package /tmp/work/; done
+(cd /tmp/work; sha256sum *.swift *.package; wc -l *.swift *.package)
 docker pull -q swift:6.4.4; docker pull -q swift:6.4.4-slim; docker image inspect swift:6.4.4 swift:6.4.4-slim --format '{{json .RepoDigests}}'
 docker run --rm -v "$PWD:/w:ro" -v /tmp/work:/tmp/work -e P="$P" swift:6.4.4 bash -euc '
   for v in merged "$@"; do
     cp -a /w/$P /tmp/$v; cp /tmp/work/$v.swift /tmp/$v/Sources/PrimeSieveSwift/PrimeSieve.swift
-    extra=""; for f in $(cat /tmp/work/$v.flags); do extra="$extra -Xswiftc $f"; done
-    build() { swift build -c release --package-path /tmp/$v -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native $extra; }
+    cp /tmp/work/$v.package /tmp/$v/Package.swift
+    build() { swift build -v -c release --package-path /tmp/$v -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native; }
     build > /tmp/$v.log 2>&1 || { tail -30 /tmp/$v.log; exit 1; }
+    echo "setting variant=$v $(grep -o -- "-DCHUNKS_[0-9A-Z_]*" /tmp/$v.log | sort -u | tr "\n" " ")"
     # Build time: the sieve module and its link again, alone on the machine.
-    for n in 1 2 3; do
+    for n in 1 2; do
       echo "// $n" >> /tmp/$v/Sources/PrimeSieveSwift/main.swift; s=$(date +%s%N); build > /tmp/$v.log 2>&1; e=$(date +%s%N)
       echo "build variant=$v try=$n ms=$(( (e - s) / 1000000 ))"
     done

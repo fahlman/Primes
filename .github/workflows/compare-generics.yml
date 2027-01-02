@@ -14,7 +14,7 @@ jobs:
     name: Compare on ${{ matrix.runner }}
     if: github.repository == 'fahlman/Primes'
     runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
