@@ -1,6 +1,6 @@
 name: Compile integer generic parameters on a Mac
 
-# Temporary, on this study branch only.
+# Temporary, on this study branch only. Nothing here is timed.
 on:
   push:
     branches: [claude/integer-generics]

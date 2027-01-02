@@ -17,11 +17,11 @@ func replace(_ original: String, with replacement: String, count: Int = 1) {
 }
 
 // Only the hand-written helpers perform ORs. A new marking site needs a hook.
-precondition(code.components(separatedBy: "|").count - 1 == 12)
+precondition(code.components(separatedBy: "|").count - 1 == 13)
 let candidate = "if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {"
 replace(candidate, with: candidate + "\n                trace.begin(p)\n                traced = UnsafeMutableRawPointer(storage)")
 let single = "storage[bit >> 3] |= UInt8(1) << (bit & 7)"
-replace(single, with: "trace.mark(bit); " + single)
+replace(single, with: "trace.mark(bit); " + single, count: 2)
 
 // Use the actual byte index and mask, including each of the eight sparse lanes.
 for lane in 0..<8 {
@@ -32,11 +32,11 @@ for lane in 0..<8 {
 let sparse = "let marked = value | 1 &<< UInt64(truncatingIfNeeded: bit)"
 replace(sparse, with: "trace.mark(wordOffset * 8 + (bit & 63)); " + sparse)
 
-// Chunks and words are marked through a pointer to their group, so record the
-// group's first bit in the allocation before each chunk is marked.
-let chunk = "static func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int) {"
-replace(chunk, with: chunk + "\n            tracedBit = traced.distance(to: base) * 8")
-replace("value |= 1 << bit", with: "trace.mark(tracedBit + 64 * word + bit); value |= 1 << bit")
+// Chunks are marked through a pointer to their group, so record the group's first bit
+// in the allocation before its chunks are marked.
+let chunks = "        writeOut(p"
+replace(chunks, with: "        tracedBit = traced.distance(to: base) * 8\n" + chunks)
+replace("value |= 1 &<< bit", with: "trace.mark(tracedBit + 64 * word + bit); value |= 1 &<< bit")
 let spaced = "let marked = value | 1 << bit"
 replace(spaced, with: "trace.mark((traced.distance(to: group) + word * 8) * 8 + bit); " + spaced)
 
