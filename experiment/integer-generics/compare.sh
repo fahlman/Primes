@@ -25,9 +25,9 @@ docker run --rm -v "$PWD:/w:ro" -v /tmp/work:/tmp/work -e P="$P" swift:6.4.4 bas
 (cd /tmp/work; sha256sum merged "$@")
 docker run --rm --network none -v /tmp/work:/tmp/work:ro swift:6.4.4-slim bash -euc '
   versions=(merged "$@"); n=${#versions[@]}
-  for round in 1 2 3 4 5 6; do for ((i = 0; i < n; i++)); do
-    # Each version takes each place in turn, and every other round runs backwards.
-    k=$(( round % 2 ? (i + round / 2) % n : (n - 1 - i + round / 2) % n )); v=${versions[k]}
+  for round in 1 2 3 4 5 6 7 8 9 10; do for ((i = 0; i < n; i++)); do
+    # Every other round runs backwards.
+    v=${versions[round % 2 ? i : n - 1 - i]}
     out=$(/tmp/work/$v --time 4 2>&1 | tr "\n" " ")
     [[ $out == *"Count: 78498, Valid: true"*"algorithm=base,faithful=yes,bits=1"* ]] || { echo "BAD $v: $out"; exit 1; }
     echo "round=$round variant=$v :: $out"
