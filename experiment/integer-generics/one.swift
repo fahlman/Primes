@@ -279,6 +279,7 @@ final class PrimeSieve {
             chunk[2] = marked(chunk[2], word: index * 4 + 2, from: start)
             chunk[3] = marked(chunk[3], word: index * 4 + 3, from: start)
             base.storeBytes(of: chunk, toByteOffset: index * 32, as: SIMD4<UInt64>.self)
+        }
 
         /// A group for factors above 111, whose multiples each have a word of their own.
         @inline(always)
