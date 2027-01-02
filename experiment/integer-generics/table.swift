@@ -511,255 +511,174 @@ private func writeOut(_ count: Int, most: Int, _ body: (Int) -> Void) {
     }
 }
 
-// A measuring program only: the time of each prime factor with each chunk size.
-private enum W64<let p: Int> {
+// A measuring program only: the time of each prime factor with one chunk size, W64 to W512.
+#if W64
+private let width = 64
+private enum Most32<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 64, most: 32)
+    }
+}
+private enum Most64<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 64, most: 64)
+    }
+}
+private enum Most112<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 64, most: 112)
+    }
+}
+private enum Most256<let p: Int> {
     @inline(never)
     static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
         sweep(storage, of: p, to: end, width: 64, most: 256)
     }
 }
-private enum W128<let p: Int> {
+#endif
+#if W128
+private let width = 128
+private enum Most32<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 128, most: 32)
+    }
+}
+private enum Most64<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 128, most: 64)
+    }
+}
+private enum Most112<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 128, most: 112)
+    }
+}
+private enum Most256<let p: Int> {
     @inline(never)
     static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
         sweep(storage, of: p, to: end, width: 128, most: 256)
     }
 }
-private enum W256<let p: Int> {
+#endif
+#if W256
+private let width = 256
+private enum Most32<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 256, most: 32)
+    }
+}
+private enum Most64<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 256, most: 64)
+    }
+}
+private enum Most112<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 256, most: 112)
+    }
+}
+private enum Most256<let p: Int> {
     @inline(never)
     static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
         sweep(storage, of: p, to: end, width: 256, most: 256)
     }
 }
-private enum W512<let p: Int> {
+#endif
+#if W512
+private let width = 512
+private enum Most32<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 512, most: 32)
+    }
+}
+private enum Most64<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 512, most: 64)
+    }
+}
+private enum Most112<let p: Int> {
+    @inline(never)
+    static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+        sweep(storage, of: p, to: end, width: 512, most: 112)
+    }
+}
+private enum Most256<let p: Int> {
     @inline(never)
     static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
         sweep(storage, of: p, to: end, width: 512, most: 256)
     }
 }
+#endif
 
 extension PrimeSieve {
     static func table(passes: Int) {
         typealias Mark = (UnsafeMutablePointer<UInt8>, Int) -> Void
         let primes = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 691, 701, 709, 719, 727, 733, 739, 743, 751, 757, 761, 769, 773, 787, 797, 809, 811, 821, 823, 827, 829, 839, 853, 857, 859, 863, 877, 881, 883, 887, 907, 911, 919, 929, 937, 941, 947, 953, 967, 971, 977, 983, 991, 997]
-        let w64: [Mark] = [
-            { W64<3>.mark($0, to: $1) },
-            { W64<5>.mark($0, to: $1) },
-            { W64<7>.mark($0, to: $1) },
-            { W64<11>.mark($0, to: $1) },
-            { W64<13>.mark($0, to: $1) },
-            { W64<17>.mark($0, to: $1) },
-            { W64<19>.mark($0, to: $1) },
-            { W64<23>.mark($0, to: $1) },
-            { W64<29>.mark($0, to: $1) },
-            { W64<31>.mark($0, to: $1) },
-            { W64<37>.mark($0, to: $1) },
-            { W64<41>.mark($0, to: $1) },
-            { W64<43>.mark($0, to: $1) },
-            { W64<47>.mark($0, to: $1) },
-            { W64<53>.mark($0, to: $1) },
-            { W64<59>.mark($0, to: $1) },
-            { W64<61>.mark($0, to: $1) },
-            { W64<67>.mark($0, to: $1) },
-            { W64<71>.mark($0, to: $1) },
-            { W64<73>.mark($0, to: $1) },
-            { W64<79>.mark($0, to: $1) },
-            { W64<83>.mark($0, to: $1) },
-            { W64<89>.mark($0, to: $1) },
-            { W64<97>.mark($0, to: $1) },
-            { W64<101>.mark($0, to: $1) },
-            { W64<103>.mark($0, to: $1) },
-            { W64<107>.mark($0, to: $1) },
-            { W64<109>.mark($0, to: $1) },
-            { W64<113>.mark($0, to: $1) },
-            { W64<127>.mark($0, to: $1) },
-            { W64<131>.mark($0, to: $1) },
-            { W64<137>.mark($0, to: $1) },
-            { W64<139>.mark($0, to: $1) },
-            { W64<149>.mark($0, to: $1) },
-            { W64<151>.mark($0, to: $1) },
-            { W64<157>.mark($0, to: $1) },
-            { W64<163>.mark($0, to: $1) },
-            { W64<167>.mark($0, to: $1) },
-            { W64<173>.mark($0, to: $1) },
-            { W64<179>.mark($0, to: $1) },
-            { W64<181>.mark($0, to: $1) },
-            { W64<191>.mark($0, to: $1) },
-            { W64<193>.mark($0, to: $1) },
-            { W64<197>.mark($0, to: $1) },
-            { W64<199>.mark($0, to: $1) },
-            { W64<211>.mark($0, to: $1) },
-            { W64<223>.mark($0, to: $1) },
-            { W64<227>.mark($0, to: $1) },
-            { W64<229>.mark($0, to: $1) },
-            { W64<233>.mark($0, to: $1) },
-            { W64<239>.mark($0, to: $1) },
-            { W64<241>.mark($0, to: $1) },
-            { W64<251>.mark($0, to: $1) }
-        ]
-        let w128: [Mark] = [
-            { W128<3>.mark($0, to: $1) },
-            { W128<5>.mark($0, to: $1) },
-            { W128<7>.mark($0, to: $1) },
-            { W128<11>.mark($0, to: $1) },
-            { W128<13>.mark($0, to: $1) },
-            { W128<17>.mark($0, to: $1) },
-            { W128<19>.mark($0, to: $1) },
-            { W128<23>.mark($0, to: $1) },
-            { W128<29>.mark($0, to: $1) },
-            { W128<31>.mark($0, to: $1) },
-            { W128<37>.mark($0, to: $1) },
-            { W128<41>.mark($0, to: $1) },
-            { W128<43>.mark($0, to: $1) },
-            { W128<47>.mark($0, to: $1) },
-            { W128<53>.mark($0, to: $1) },
-            { W128<59>.mark($0, to: $1) },
-            { W128<61>.mark($0, to: $1) },
-            { W128<67>.mark($0, to: $1) },
-            { W128<71>.mark($0, to: $1) },
-            { W128<73>.mark($0, to: $1) },
-            { W128<79>.mark($0, to: $1) },
-            { W128<83>.mark($0, to: $1) },
-            { W128<89>.mark($0, to: $1) },
-            { W128<97>.mark($0, to: $1) },
-            { W128<101>.mark($0, to: $1) },
-            { W128<103>.mark($0, to: $1) },
-            { W128<107>.mark($0, to: $1) },
-            { W128<109>.mark($0, to: $1) },
-            { W128<113>.mark($0, to: $1) },
-            { W128<127>.mark($0, to: $1) },
-            { W128<131>.mark($0, to: $1) },
-            { W128<137>.mark($0, to: $1) },
-            { W128<139>.mark($0, to: $1) },
-            { W128<149>.mark($0, to: $1) },
-            { W128<151>.mark($0, to: $1) },
-            { W128<157>.mark($0, to: $1) },
-            { W128<163>.mark($0, to: $1) },
-            { W128<167>.mark($0, to: $1) },
-            { W128<173>.mark($0, to: $1) },
-            { W128<179>.mark($0, to: $1) },
-            { W128<181>.mark($0, to: $1) },
-            { W128<191>.mark($0, to: $1) },
-            { W128<193>.mark($0, to: $1) },
-            { W128<197>.mark($0, to: $1) },
-            { W128<199>.mark($0, to: $1) },
-            { W128<211>.mark($0, to: $1) },
-            { W128<223>.mark($0, to: $1) },
-            { W128<227>.mark($0, to: $1) },
-            { W128<229>.mark($0, to: $1) },
-            { W128<233>.mark($0, to: $1) },
-            { W128<239>.mark($0, to: $1) },
-            { W128<241>.mark($0, to: $1) },
-            { W128<251>.mark($0, to: $1) }
-        ]
-        let w256: [Mark] = [
-            { W256<3>.mark($0, to: $1) },
-            { W256<5>.mark($0, to: $1) },
-            { W256<7>.mark($0, to: $1) },
-            { W256<11>.mark($0, to: $1) },
-            { W256<13>.mark($0, to: $1) },
-            { W256<17>.mark($0, to: $1) },
-            { W256<19>.mark($0, to: $1) },
-            { W256<23>.mark($0, to: $1) },
-            { W256<29>.mark($0, to: $1) },
-            { W256<31>.mark($0, to: $1) },
-            { W256<37>.mark($0, to: $1) },
-            { W256<41>.mark($0, to: $1) },
-            { W256<43>.mark($0, to: $1) },
-            { W256<47>.mark($0, to: $1) },
-            { W256<53>.mark($0, to: $1) },
-            { W256<59>.mark($0, to: $1) },
-            { W256<61>.mark($0, to: $1) },
-            { W256<67>.mark($0, to: $1) },
-            { W256<71>.mark($0, to: $1) },
-            { W256<73>.mark($0, to: $1) },
-            { W256<79>.mark($0, to: $1) },
-            { W256<83>.mark($0, to: $1) },
-            { W256<89>.mark($0, to: $1) },
-            { W256<97>.mark($0, to: $1) },
-            { W256<101>.mark($0, to: $1) },
-            { W256<103>.mark($0, to: $1) },
-            { W256<107>.mark($0, to: $1) },
-            { W256<109>.mark($0, to: $1) },
-            { W256<113>.mark($0, to: $1) },
-            { W256<127>.mark($0, to: $1) },
-            { W256<131>.mark($0, to: $1) },
-            { W256<137>.mark($0, to: $1) },
-            { W256<139>.mark($0, to: $1) },
-            { W256<149>.mark($0, to: $1) },
-            { W256<151>.mark($0, to: $1) },
-            { W256<157>.mark($0, to: $1) },
-            { W256<163>.mark($0, to: $1) },
-            { W256<167>.mark($0, to: $1) },
-            { W256<173>.mark($0, to: $1) },
-            { W256<179>.mark($0, to: $1) },
-            { W256<181>.mark($0, to: $1) },
-            { W256<191>.mark($0, to: $1) },
-            { W256<193>.mark($0, to: $1) },
-            { W256<197>.mark($0, to: $1) },
-            { W256<199>.mark($0, to: $1) },
-            { W256<211>.mark($0, to: $1) },
-            { W256<223>.mark($0, to: $1) },
-            { W256<227>.mark($0, to: $1) },
-            { W256<229>.mark($0, to: $1) },
-            { W256<233>.mark($0, to: $1) },
-            { W256<239>.mark($0, to: $1) },
-            { W256<241>.mark($0, to: $1) },
-            { W256<251>.mark($0, to: $1) }
-        ]
-        let w512: [Mark] = [
-            { W512<3>.mark($0, to: $1) },
-            { W512<5>.mark($0, to: $1) },
-            { W512<7>.mark($0, to: $1) },
-            { W512<11>.mark($0, to: $1) },
-            { W512<13>.mark($0, to: $1) },
-            { W512<17>.mark($0, to: $1) },
-            { W512<19>.mark($0, to: $1) },
-            { W512<23>.mark($0, to: $1) },
-            { W512<29>.mark($0, to: $1) },
-            { W512<31>.mark($0, to: $1) },
-            { W512<37>.mark($0, to: $1) },
-            { W512<41>.mark($0, to: $1) },
-            { W512<43>.mark($0, to: $1) },
-            { W512<47>.mark($0, to: $1) },
-            { W512<53>.mark($0, to: $1) },
-            { W512<59>.mark($0, to: $1) },
-            { W512<61>.mark($0, to: $1) },
-            { W512<67>.mark($0, to: $1) },
-            { W512<71>.mark($0, to: $1) },
-            { W512<73>.mark($0, to: $1) },
-            { W512<79>.mark($0, to: $1) },
-            { W512<83>.mark($0, to: $1) },
-            { W512<89>.mark($0, to: $1) },
-            { W512<97>.mark($0, to: $1) },
-            { W512<101>.mark($0, to: $1) },
-            { W512<103>.mark($0, to: $1) },
-            { W512<107>.mark($0, to: $1) },
-            { W512<109>.mark($0, to: $1) },
-            { W512<113>.mark($0, to: $1) },
-            { W512<127>.mark($0, to: $1) },
-            { W512<131>.mark($0, to: $1) },
-            { W512<137>.mark($0, to: $1) },
-            { W512<139>.mark($0, to: $1) },
-            { W512<149>.mark($0, to: $1) },
-            { W512<151>.mark($0, to: $1) },
-            { W512<157>.mark($0, to: $1) },
-            { W512<163>.mark($0, to: $1) },
-            { W512<167>.mark($0, to: $1) },
-            { W512<173>.mark($0, to: $1) },
-            { W512<179>.mark($0, to: $1) },
-            { W512<181>.mark($0, to: $1) },
-            { W512<191>.mark($0, to: $1) },
-            { W512<193>.mark($0, to: $1) },
-            { W512<197>.mark($0, to: $1) },
-            { W512<199>.mark($0, to: $1) },
-            { W512<211>.mark($0, to: $1) },
-            { W512<223>.mark($0, to: $1) },
-            { W512<227>.mark($0, to: $1) },
-            { W512<229>.mark($0, to: $1) },
-            { W512<233>.mark($0, to: $1) },
-            { W512<239>.mark($0, to: $1) },
-            { W512<241>.mark($0, to: $1) },
-            { W512<251>.mark($0, to: $1) }
+        let chunks: [Mark] = [
+            { Most32<3>.mark($0, to: $1) },
+            { Most32<5>.mark($0, to: $1) },
+            { Most32<7>.mark($0, to: $1) },
+            { Most32<11>.mark($0, to: $1) },
+            { Most32<13>.mark($0, to: $1) },
+            { Most32<17>.mark($0, to: $1) },
+            { Most32<19>.mark($0, to: $1) },
+            { Most32<23>.mark($0, to: $1) },
+            { Most32<29>.mark($0, to: $1) },
+            { Most32<31>.mark($0, to: $1) },
+            { Most64<37>.mark($0, to: $1) },
+            { Most64<41>.mark($0, to: $1) },
+            { Most64<43>.mark($0, to: $1) },
+            { Most64<47>.mark($0, to: $1) },
+            { Most64<53>.mark($0, to: $1) },
+            { Most64<59>.mark($0, to: $1) },
+            { Most64<61>.mark($0, to: $1) },
+            { Most112<67>.mark($0, to: $1) },
+            { Most112<71>.mark($0, to: $1) },
+            { Most112<73>.mark($0, to: $1) },
+            { Most112<79>.mark($0, to: $1) },
+            { Most112<83>.mark($0, to: $1) },
+            { Most112<89>.mark($0, to: $1) },
+            { Most112<97>.mark($0, to: $1) },
+            { Most112<101>.mark($0, to: $1) },
+            { Most112<103>.mark($0, to: $1) },
+            { Most112<107>.mark($0, to: $1) },
+            { Most112<109>.mark($0, to: $1) },
+            { Most256<113>.mark($0, to: $1) },
+            { Most256<127>.mark($0, to: $1) },
+            { Most256<131>.mark($0, to: $1) },
+            { Most256<137>.mark($0, to: $1) },
+            { Most256<139>.mark($0, to: $1) },
+            { Most256<149>.mark($0, to: $1) },
+            { Most256<151>.mark($0, to: $1) },
+            { Most256<157>.mark($0, to: $1) },
+            { Most256<163>.mark($0, to: $1) },
+            { Most256<167>.mark($0, to: $1) },
+            { Most256<173>.mark($0, to: $1) },
+            { Most256<179>.mark($0, to: $1) },
+            { Most256<181>.mark($0, to: $1) },
+            { Most256<191>.mark($0, to: $1) },
+            { Most256<193>.mark($0, to: $1) },
+            { Most256<197>.mark($0, to: $1) },
+            { Most256<199>.mark($0, to: $1) },
+            { Most256<211>.mark($0, to: $1) },
+            { Most256<223>.mark($0, to: $1) },
+            { Most256<227>.mark($0, to: $1) },
+            { Most256<229>.mark($0, to: $1) },
+            { Most256<233>.mark($0, to: $1) },
+            { Most256<239>.mark($0, to: $1) },
+            { Most256<241>.mark($0, to: $1) },
+            { Most256<251>.mark($0, to: $1) }
         ]
         let sieve = PrimeSieve(limit: 1_000_000)
         func now() -> Int {
@@ -768,7 +687,7 @@ extension PrimeSieve {
             return t.tv_sec * 1_000_000_000 + t.tv_nsec
         }
         let bits = sieve.byteCount << 3
-        for (name, marks) in [("single", []), ("w64", w64), ("w128", w128), ("w256", w256), ("w512", w512)] {
+        for (name, marks) in [("single", []), ("w\(width)", chunks)] {
             var times = [[Int]](repeating: [], count: primes.count)
             var empty = [Int]()
             for _ in 0..<passes {
