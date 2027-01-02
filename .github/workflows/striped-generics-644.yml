@@ -1,0 +1,113 @@
+name: Swift 6.4.4 integer specialization gate
+# Select the exact Swift toolchain and collect emitted code. No timing in this workflow.
+on:
+  push:
+    branches: [codex/swift-isolate]
+    paths: [.github/workflows/striped-generics-644.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    name: Inspect on ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    if: github.repository == 'fahlman/Primes'
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86-64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    env:
+      PKG: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+      SIEVE: Sources/PrimeSieveSwift/PrimeSieve.swift
+      MERGED: 0688bea0f854b7f9088e355bc3b45d2cbdf9bb26
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: experiment/value-644
+          path: study
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.MERGED }}
+          path: baseline
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift
+          persist-credentials: false
+      - name: Freeze merged and integer generic inputs
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          test "$(git -C study rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C baseline rev-parse HEAD)" = "$MERGED"
+          test "$(git -C baseline rev-parse HEAD:PrimeSwift/solution_1)" = 5d694751184a77c59012f807c09397e50229a310
+          cp -a baseline/PrimeSwift/solution_1 candidate
+          cp study/experiment/value-644/PrimeSieve.swift "candidate/PrimeSwift_1bitStriped_u8/$SIEVE"
+          diff -qr --exclude=PrimeSieve.swift baseline/PrimeSwift/solution_1 candidate
+          wc -lc "baseline/$PKG/$SIEVE" "baseline/$PKG/Tools/PrimeSieve.swift.in" "baseline/$PKG/Tools/generate-dense.swift" baseline/fork/swift/check-dense-generator.swift "candidate/PrimeSwift_1bitStriped_u8/$SIEVE" | tee evidence/lines.txt
+          sha256sum "baseline/$PKG/$SIEVE" "candidate/PrimeSwift_1bitStriped_u8/$SIEVE" | tee evidence/inputs.sha256
+      - name: Inspect shipping builds and explicit specialization without timing
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker pull swift:6.4.4
+          docker image inspect swift:6.4.4 --format '{{json .RepoDigests}}' | tee evidence/image.txt
+          docker run --rm -i -v "$PWD:/w" -w /w -e SIEVE swift:6.4.4 bash -seu <<'SWIFT'
+          swift --version | tee evidence/version.txt
+          cat > main.swift <<'MAIN'
+          let sieve = PrimeSieve(limit: Int(CommandLine.arguments[1])!)
+          sieve.runSieve()
+          print(sieve.primes().count)
+          MAIN
+          flags=(-O -whole-module-optimization -target-cpu native)
+          for variant in merged generic; do
+            if [ "$variant" = merged ]; then root=baseline/PrimeSwift/solution_1; else root=candidate; fi
+            pkg="$root/PrimeSwift_1bitStriped_u8"
+            swift build -v --package-path "$pkg" -c release -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native > "evidence/$variant.build" 2>&1 || { tail -70 "evidence/$variant.build"; exit 1; }
+            cp "$pkg/.build/release/PrimeSieveSwift" "/w/$variant"
+            swiftc "${flags[@]}" -module-name Study -emit-sil "$pkg/$SIEVE" main.swift -o "evidence/$variant.sil"
+            swiftc "${flags[@]}" -module-name Study -emit-ir "$pkg/$SIEVE" main.swift -o "evidence/$variant.ll"
+          done
+          cat > probe.swift <<'PROBE'
+          import Foundation
+          let source = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
+          #if arch(arm64)
+          let last = 255
+          #else
+          let last = 111
+          #endif
+          let signature = "        static func mark(_ sieve: PrimeSieve) {"
+          let attributes = stride(from: 3, through: last, by: 2).map {
+              "        @specialized(where p == \($0))"
+          }
+          let parts = source.components(separatedBy: signature)
+          precondition(parts.count == 2)
+          print(parts[0] + attributes.joined(separator: "\n") + "\n" + signature + parts[1], terminator: "")
+          PROBE
+          swift probe.swift "candidate/PrimeSwift_1bitStriped_u8/$SIEVE" > evidence/Explicit.swift
+          if swiftc "${flags[@]}" -module-name Study -emit-ir evidence/Explicit.swift main.swift -o evidence/explicit.ll > evidence/explicit.log 2>&1; then
+            echo 'Explicit specialization compiled' | tee evidence/probe.txt
+          else
+            echo 'Explicit specialization unavailable' | tee evidence/probe.txt
+            head -25 evidence/explicit.log
+          fi
+          SWIFT
+          sha256sum -c evidence/inputs.sha256
+          sha256sum merged generic | tee evidence/binaries.sha256
+          size merged generic | tee evidence/size.txt
+          for v in merged generic; do
+            nm -nS --defined-only "$v" > "evidence/$v.symbols"
+            objdump -d --no-show-raw-insn "$v" | sed -n -E '/^[[:xdigit:]]+ <(.*PrimeSieveSwift.*|main)>:/,/^$/p' > "evidence/$v.asm"
+            test -s "evidence/$v.asm"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: integer-${{ matrix.arch }}
+          path: evidence
+          if-no-files-found: error
