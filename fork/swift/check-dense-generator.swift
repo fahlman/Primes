@@ -48,24 +48,44 @@ func integer(_ text: String) throws -> Int {
     return value
 }
 
-// Independent of the generator's modulo formula: expand the emitted individual
-// calls into absolute marked positions and compare with a plain linear sequence.
+/// Read one top-level case at a time. A malformed case must fail here, without
+/// trapping or borrowing a later factor's marks.
+func factorCases(_ output: String, _ name: String, _ range: ClosedRange<Int>) throws -> [(factor: Int, body: String)] {
+    let block = try markedBlock(output, name)
+    let cases = try captures("^        case ([0-9]+):$", in: block).map { try integer($0[0]) }
+    try require(cases == Array(stride(from: range.lowerBound, through: range.upperBound, by: 2)),
+                "Missing or extra odd cases in \(name)")
+    var remaining = block[...]
+    return try cases.map { factor in
+        guard let header = remaining.range(of: "\n        case \(factor):\n") else {
+            throw CheckFailure(message: "Missing case \(factor) in \(name)")
+        }
+        remaining = remaining[header.upperBound...]
+        guard let end = remaining.range(of: "\n        case ") ?? remaining.range(of: "\n        default:") else {
+            throw CheckFailure(message: "Unterminated case \(factor) in \(name)")
+        }
+        let body = String(remaining[...end.lowerBound])
+        remaining = remaining[end.lowerBound...]
+        return (factor, body)
+    }
+}
+
+// The expected ranges here are intentionally independent of the generator.
+typealias ExpectedHandler = (width: Int, factors: ClosedRange<Int>, helper: String)
+let wide: ExpectedHandler = (256, 3...31, "markWideWord")
+let denseHandlers: [ExpectedHandler] = [
+    wide,
+    (64, 33...63, "markWord"),
+    (128, 65...111, "markVectorWord"),
+]
+let groups = denseHandlers.map { ("DENSE \($0.width)", $0.width, $0.factors, $0.helper) }
+    + [("SPACED 64", 64, 113...255, "markSpacedWord")]
+
+// Expand individual calls into absolute positions, independently of the generator.
 func checkSchedules(_ output: String) throws -> [String: Int] {
     var factors = 0, calls = 0, marks = 0
-    for (name, width, lower, upper, helper) in [
-        ("DENSE 256", 256, 3, 31, "markWideWord"), ("DENSE 64", 64, 33, 63, "markWord"),
-        ("DENSE 128", 128, 65, 111, "markVectorWord"), ("SPACED 64", 64, 113, 255, "markSpacedWord"),
-    ] {
-        let block = try markedBlock(output, name)
-        let cases = try captures("^        case ([0-9]+):$", in: block).map { try integer($0[0]) }
-        try require(cases == Array(stride(from: lower, through: upper, by: 2)), "Missing or extra odd cases in \(name)")
-        for factor in cases {
-            let start = block.range(of: "        case \(factor):\n")!.upperBound
-            let rest = block[start...]
-            guard let finish = rest.range(of: "        case ")?.lowerBound ?? rest.range(of: "        default:")?.lowerBound else {
-                throw CheckFailure(message: "Unterminated generated case \(factor)")
-            }
-            let body = String(block[start..<finish])
+    for (name, width, range, helper) in groups {
+        for (factor, body) in try factorCases(output, name, range) {
             try require(body.hasPrefix("            while offset != sweep.stop {\n                let group = bytes + offset\n") &&
                         body.hasSuffix("                offset &+= sweep.stride\n            }\n"),
                         "Unexpected chunk loop at factor \(factor)")
@@ -85,26 +105,21 @@ func checkSchedules(_ output: String) throws -> [String: Int] {
             "tail_calls": try checkTails(output)]
 }
 
-/// Each tail lists its group's chunks but the last, from the highest down, and falls
-/// through to the first. Each chunk must be marked as in the whole group.
+/// A tail contains a prefix of the whole group. Check each guard and call
+/// in order, including the case where there are no full chunks.
 func checkTails(_ output: String) throws -> Int {
-    let block = try markedBlock(output, "TAIL 256"), groups = try markedBlock(output, "DENSE 256")
-    let cases = try captures("^        case ([0-9]+):$", in: block).map { try integer($0[0]) }
-    try require(cases == Array(stride(from: 3, through: 31, by: 2)), "Missing or extra odd cases in TAIL 256")
+    let tails = try factorCases(output, "TAIL \(wide.width)", wide.factors)
+    let wholeGroups = try factorCases(output, "DENSE \(wide.width)", wide.factors)
     var calls = 0
-    for factor in cases {
-        let start = block.range(of: "        case \(factor):\n            switch chunks {\n")!.upperBound
-        guard let finish = block.range(of: "            default: break\n            }\n", range: start..<block.endIndex) else {
-            throw CheckFailure(message: "Unterminated generated tail \(factor)")
-        }
-        let group = groups.range(of: "        case \(factor):\n")!.upperBound
-        let whole = try captures("^                (markWideWord\\(.*\\))$", in: String(groups[group...])).prefix(factor - 1).map { $0[0] }
-        let expected = whole.enumerated().reversed().map { chunk, call in
-            "            case \(chunk + 1): \(call)\(chunk > 0 ? "; fallthrough" : "")\n"
+    for (tail, group) in zip(tails, wholeGroups) {
+        let factor = tail.factor
+        let whole = try captures("^                (\(wide.helper)\\(.*\\))$", in: group.body).map { $0[0] }
+        let expected = whole.dropLast().enumerated().map { chunk, call in
+            "            if chunks > \(chunk) { \(call) }\n"
         }.joined()
-        try require(whole.count == factor - 1 && String(block[start..<finish.lowerBound]) == expected,
+        try require(whole.count == factor && tail.body == expected,
                     "Tail \(factor) differs from its group's chunks")
-        calls += whole.count
+        calls += factor - 1
     }
     return calls
 }
@@ -113,19 +128,8 @@ func checkTails(_ output: String) throws -> Int {
 /// boundary, in every chunk between them, and returns that boundary.
 func checkStarts(_ output: String) throws -> (calls: Int, marks: Int) {
     var calls = 0, marks = 0
-    for (width, lower, upper, helper) in [
-        (256, 3, 31, "markWideWord"), (64, 33, 63, "markWord"), (128, 65, 111, "markVectorWord"),
-    ] {
-        let block = try markedBlock(output, "START \(width)")
-        let cases = try captures("^        case ([0-9]+):$", in: block).map { try integer($0[0]) }
-        try require(cases == Array(stride(from: lower, through: upper, by: 2)), "Missing or extra odd cases in START \(width)")
-        for factor in cases {
-            let start = block.range(of: "        case \(factor):\n")!.upperBound
-            let rest = block[start...]
-            guard let finish = rest.range(of: "        case ")?.lowerBound ?? rest.range(of: "        default:")?.lowerBound else {
-                throw CheckFailure(message: "Unterminated generated start \(factor)")
-            }
-            let body = String(block[start..<finish])
+    for (width, range, helper) in denseHandlers {
+        for (factor, body) in try factorCases(output, "START \(width)", range) {
             let returned = try captures("^            return ([0-9]+)$", in: body).map { try integer($0[0]) }
             try require(returned.count == 1 && body.hasSuffix("            return \(returned[0])\n"),
                         "Expected one final return at start \(factor)")
@@ -250,8 +254,8 @@ final class GeneratorChecks {
         }
         // This is a file/CLI check, so current source identity is the expected
         // render. Separate admission checks prove identity to the adopted commit.
-        let expectedBlocks = try ["START 256", "START 64", "START 128", "TAIL 256", "DENSE 256", "DENSE 64", "DENSE 128", "SPACED 64"]
-            .map { try markedBlock(source, $0) }.joined()
+        let names = denseHandlers.map { "START \($0.width)" } + ["TAIL \(wide.width)"] + groups.map { $0.0 }
+        let expectedBlocks = try names.map { try markedBlock(source, $0) }.joined()
         let goodTemplate = try fixture(template, "template with spaces.swift.in")
         let begin64 = "        // BEGIN GENERATED DENSE 64\n", end64 = "        // END GENERATED DENSE 64\n"
         let begin128 = "        // BEGIN GENERATED DENSE 128\n", end128 = "        // END GENERATED DENSE 128\n"
@@ -302,9 +306,7 @@ final class GeneratorChecks {
             let stem = "canonical"
             let printed = try invoke(tool, [], name: "stdout-blocks")
             try require(printed.utf8.elementsEqual(expectedBlocks.utf8), "\(tool) stdout differs from the current marked blocks")
-            let checkedSchedule = try checkSchedules(printed)
-            if schedules.isEmpty { schedules = checkedSchedule }
-            try require(schedules == checkedSchedule, "Generator stdout schedule differs from the source schedule")
+            schedules = try checkSchedules(printed)
             let good = try fixture(source, "\(stem)-source with spaces.swift")
             _ = try invoke(tool, ["--check", good.path], name: "check-current")
             _ = try invoke(tool, ["--template", goodTemplate.path, "--check", good.path], name: "template-before-mode")
@@ -320,9 +322,9 @@ final class GeneratorChecks {
                 ("corrupt-start", try replacingOnce(source, "first: 11, 2, 3, 4, step: 5)", "first: 6, 2, 3, 4, step: 5)")),
                 ("start-boundary", try replacingOnce(source, "first: 11, 2, 3, 4, step: 5)\n            return 256\n",
                                                      "first: 11, 2, 3, 4, step: 5)\n            return 261\n")),
-                ("corrupt-tail", try replacingOnce(source, "            case 1: markWideWord(group, 0, first: 0, 1, 2, 3, step: 5)",
-                                                   "            case 1: markWideWord(group, 0, first: 0, 1, 2, 4, step: 5)")),
-                ("tail-fallthrough", try replacingOnce(source, "first: 2, 1, 0, 2, step: 3); fallthrough", "first: 2, 1, 0, 2, step: 3)")),
+                ("corrupt-tail", try replacingOnce(source, "            if chunks > 0 { markWideWord(group, 0, first: 0, 1, 2, 3, step: 5)",
+                                                   "            if chunks > 0 { markWideWord(group, 0, first: 0, 1, 2, 4, step: 5)")),
+                ("tail-guard", try replacingOnce(source, "if chunks > 1 { markWideWord(group, 1, first: 2, 1, 0, 2, step: 3)", "if chunks > 0 { markWideWord(group, 1, first: 2, 1, 0, 2, step: 3)")),
                 ("start-cutoff", try replacingOnce(source, "&& p < 112 {", "&& p < 114 {")),
                 ("corrupt-handwritten", try replacingOnce(source, "private let limit: Int", "private let limit: Int // disposable corruption")),
                 ("word-dispatch-cutoff", try replacingOnce(source, "if p < 64 {", "if p < 62 {")),
@@ -337,20 +339,26 @@ final class GeneratorChecks {
                 _ = try invoke(tool, ["--write", file.path], name: name + "-repair")
                 try require(try Data(contentsOf: file) == original, "Whole-file regeneration did not restore source")
             }
-            for (name, corrupted) in [("missing-marker", missing), ("duplicate-marker", duplicate),
-                                      ("reversed-markers", reversed), ("overlapping-markers", overlap)] {
+            func rejectMarkers(_ corrupted: String, name: String) throws {
                 let file = try fixture(corrupted, "\(stem)-\(name).swift")
                 for mode in ["--check", "--write"] {
                     _ = try invoke(tool, [mode, file.path], name: name + mode, expected: 1)
                     try require(try Data(contentsOf: file) == Data(corrupted.utf8), "Invalid marker operation modified its file")
                 }
             }
-            for (name, badTemplate) in badTemplates {
+            func rejectTemplate(_ badTemplate: String, name: String) throws {
                 let input = try fixture(badTemplate, "\(stem)-\(name).swift.in")
                 let target = try fixture(source, "\(stem)-\(name)-target.swift")
                 _ = try invoke(tool, ["--write", target.path, "--template", input.path], name: name, expected: 1)
                 try require(try Data(contentsOf: target) == original, "Invalid template partially wrote source")
                 try require(try Data(contentsOf: input) == Data(badTemplate.utf8), "Generator changed template")
+            }
+            for (name, corrupted) in [("missing-marker", missing), ("duplicate-marker", duplicate),
+                                      ("reversed-markers", reversed), ("overlapping-markers", overlap)] {
+                try rejectMarkers(corrupted, name: name)
+            }
+            for (name, badTemplate) in badTemplates {
+                try rejectTemplate(badTemplate, name: name)
             }
             for (name, args) in [("unknown-mode", ["--unknown", good.path]), ("missing-path", ["--check"]),
                                  ("extra-argument", ["--check", good.path, "extra"]), ("missing-template-path", ["--template"]),
@@ -382,6 +390,31 @@ final class GeneratorChecks {
             let absent = temporary.appendingPathComponent("\(stem)-does-not-exist.swift")
             _ = try invoke(tool, ["--write", absent.path], name: "missing-source", expected: 1)
             try require(!files.fileExists(atPath: absent.path), "Missing source was unexpectedly created")
+
+            // The schedule and CLI checks above also apply to historical generators.
+            // These cases exercise the stricter source guards.
+            try rejectMarkers(source + "        // BEGIN GENERATED EXTRA\n", name: "unexpected-marker")
+            for (name, corrupted) in [
+                ("wrong-schedule-width", try replacingOnce(template, "case .wide: return {{WIDE_CHUNK_BITS}}", "case .wide: return 64")),
+                ("wrong-schedule", try replacingOnce(template, "using: .word)", "using: .wide)")),
+                ("negative-stride", try replacingOnce(template, "stride: chunkBits / 8 * p", "stride: -chunkBits / 8 * p")),
+                ("wrong-square-origin", try replacingOnce(template, "var square = 3", "var square = 9")),
+                ("wrong-candidate-test", try replacingOnce(template, "(candidate & 7)) == 0", "(candidate & 7)) != 0")),
+                ("duplicate-start-token", template + "// {{START_UPPER_BOUND}}\n"),
+                ("commented-wide-offset", try replacingOnce(template, "let offset = chunk * 32", "// let offset = chunk * 32")),
+            ] {
+                try rejectTemplate(corrupted, name: name)
+            }
+
+            // A change to the explanation must survive regeneration without
+            // requiring a duplicate edit in the generator's dispatch checks.
+            let step = "            square += 2 * p + 2"
+            let commented = "            // Advance even when p was composite.\n" + step
+            let edited = try fixture(replacingOnce(template, step, commented), "edited-comment.swift.in")
+            let editedSource = try fixture(source, "edited-comment.swift")
+            _ = try invoke(tool, ["--write", editedSource.path, "--template", edited.path], name: "dispatch-comment")
+            let expected = try replacingOnce(source, step, commented)
+            try require(try Data(contentsOf: editedSource) == Data(expected.utf8), "Comment edit changed other bytes")
         }
         let finalSource = try Data(contentsOf: sourceURL), finalTemplate = try Data(contentsOf: templateURL)
         try require(finalSource == original && finalTemplate == templateData,

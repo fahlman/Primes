@@ -11,23 +11,24 @@ func completedPass(limit: Int, offset: Int) -> UInt64 {
     return sieve.withStorage { observe($0, at: offset) }
 }
 
-/// One thread's share of the benchmark: its own passes over its own sieves.
-/// Workers share nothing but the limit and the running time.
-final class Worker {
-    private(set) var passes = 0
-    private(set) var checksum: UInt64 = 0
-    private(set) var elapsed: UInt64 = 0
+private struct Measurement {
+    var passes = 0
+    var checksum: UInt64 = 0
+    var elapsed: UInt64 = 0
+}
 
-    func run(limit: Int, byteCount: Int, targetNanoseconds: UInt64) {
-        let start = DispatchTime.now().uptimeNanoseconds
-        repeat {
-            // withStorage passes nil to the observer when the sieve has no bytes.
-            let offset = byteCount == 0 ? 0 : passes % byteCount
-            checksum &+= completedPass(limit: limit, offset: offset)
-            passes += 1
-            elapsed = DispatchTime.now().uptimeNanoseconds - start
-        } while elapsed < targetNanoseconds
-    }
+private func measure(limit: Int, targetNanoseconds: UInt64) -> Measurement {
+    let byteCount = PrimeSieve.storageLayout(for: limit).byteCount
+    var result = Measurement()
+    let start = DispatchTime.now().uptimeNanoseconds
+    repeat {
+        // Cycle through the storage one byte per pass. An empty sieve has no byte to read.
+        let offset = byteCount == 0 ? 0 : result.passes % byteCount
+        result.checksum &+= completedPass(limit: limit, offset: offset)
+        result.passes += 1
+        result.elapsed = DispatchTime.now().uptimeNanoseconds - start
+    } while result.elapsed < targetNanoseconds
+    return result
 }
 
 struct PrimeSieveSwift: ParsableCommand {
@@ -37,48 +38,23 @@ struct PrimeSieveSwift: ParsableCommand {
     private var upperLimit = 1_000_000
 
     @Option(name: [.customLong("time"), .customShort("t")], help: "Minimum running time in seconds.")
-    private var maxTime = 5.0
+    private var minimumTime = 5.0
 
     @Option(name: [.customLong("list-results"), .customShort("l")], help: "List all computed primes.")
     private var listResults = false
 
-    @Option(name: [.customLong("threads")], help: "Threads, each running its own sieves for the full time; 0 selects the active processor count.")
-    private var threads = 1
-
-    func validate() throws {
+    func run() throws {
         guard upperLimit >= 0 else {
             throw ValidationError("The upper limit must be nonnegative.")
         }
-        guard threads >= 0 else {
-            throw ValidationError("The thread count must be nonnegative; 0 selects the active processor count.")
-        }
-        _ = try validatedNanoseconds(for: maxTime)
+        let duration = try validatedNanoseconds(for: minimumTime)
+        try report(measure(limit: upperLimit, targetNanoseconds: duration))
     }
 
-    func run() throws {
+    private func report(_ result: Measurement) throws {
         let limit = upperLimit
-        let byteCount = PrimeSieve.storageLayout(for: limit).byteCount
-        let targetNanoseconds = try validatedNanoseconds(for: maxTime)
-        let threadCount = threads == 0 ? ProcessInfo.processInfo.activeProcessorCount : threads
-        let workers = (0..<threadCount).map { _ in Worker() }
-        if threadCount == 1 {
-            workers[0].run(limit: limit, byteCount: byteCount, targetNanoseconds: targetNanoseconds)
-        } else {
-            // One thread per worker, each running the same loop for the same time.
-            let group = DispatchGroup()
-            for worker in workers {
-                group.enter()
-                let thread = Thread {
-                    worker.run(limit: limit, byteCount: byteCount, targetNanoseconds: targetNanoseconds)
-                    group.leave()
-                }
-                thread.start()
-            }
-            group.wait()
-        }
-        let passes = workers.reduce(0) { $0 + $1.passes }
-        let checksum = workers.reduce(UInt64(0)) { $0 &+ $1.checksum }
-        let duration = Double(workers.map(\.elapsed).max() ?? 0) / 1_000_000_000
+        let passes = result.passes
+        let duration = Double(result.elapsed) / 1_000_000_000
 
         // Keep the benchmark's numeric bound unchanged. The class includes its
         // limit; the existing CLI lists and counts only primes below upperLimit.
@@ -107,10 +83,12 @@ struct PrimeSieveSwift: ParsableCommand {
             FileHandle.standardError.write(Data((primes.map(String.init).joined(separator: ", ") + "\n").utf8))
         }
         let validation = valid.map { String($0) } ?? "unknown"
-        let diagnostic = "Passes: \(passes), Time: \(duration), Avg: \(duration / Double(passes)), Threads: \(threadCount), Limit: \(limit), Count: \(primes.count), Valid: \(validation), Checksum: \(checksum)\n"
+        let diagnostic = "Passes: \(passes), Time: \(duration), Avg: \(duration / Double(passes)), "
+            + "Threads: 1, Limit: \(limit), Count: \(primes.count), "
+            + "Valid: \(validation), Checksum: \(result.checksum)\n"
         FileHandle.standardError.write(Data(diagnostic.utf8))
-        let label = threadCount == 1 ? "yellowcub_fahlman_striped_UInt8" : "yellowcub_fahlman_striped_UInt8_threaded"
-        print("\(label);\(passes);\(duration);\(threadCount);algorithm=base,faithful=yes,bits=1")
+        let label = "yellowcub_fahlman_striped_UInt8"
+        print("\(label);\(passes);\(duration);1;algorithm=base,faithful=yes,bits=1")
     }
 }
 

@@ -102,6 +102,11 @@ struct Verify {
         // every flag in its last byte is valid; also test 2*endBit+1 explicitly.
         // A generated start needs the (chunkBits - 1)th multiple after the square to lie
         // in the sieve, or for factors above 64 in its last byte.
+        // These are test ranges, independent of dispatch. For 64-bit dense chunks
+        // (33...63), even the second group ends by bit 1,983 + 63×63 + 2×64×63
+        // = 14,016, inside the exhaustive small limits above. Keep testing 128-bit
+        // boundaries through 127 even though that handler now stops at 111. The
+        // overlap also exercises the transition to sparse or arm64 spaced marking.
         var chunkLimits = Set<Int>()
         for (chunkBits, factors) in [(256, 3...31), (128, 65...127), (64, 113...255)] {
             for factor in factors where factor & 1 == 1 {
@@ -152,8 +157,7 @@ struct Verify {
             }
         }
 
-        // Every limit within 1,000 of the benchmark's, where sweeps in both directions
-        // outgrow an L1 data cache.
+        // Every limit within 1,000 of the benchmark's to vary the final partial group.
         for limit in 999_000...1_001_000 { check(limit) }
 
         // Seeded random limits, and the large limits with their known counts.
