@@ -1,0 +1,47 @@
+name: Check integer generic parameters
+
+# Temporary, on this study branch only. Runs when the chosen version is written to check.txt.
+on:
+  push:
+    branches: [claude/integer-generics]
+    paths: [experiment/integer-generics/check.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: experiment
+          persist-credentials: false
+      - id: read
+        run: echo "list=$(jq -Rnc '[inputs | select(length > 0)]' experiment/integer-generics/check.txt)" >> "$GITHUB_OUTPUT"
+  check:
+    name: ${{ matrix.version }} ${{ matrix.part }} on ${{ matrix.runner }}
+    needs: versions
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        part: [verify, phases, order, current, runner]
+        version: ${{ fromJSON(needs.versions.outputs.list) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift
+            experiment
+          persist-credentials: false
+      - run: |
+          lscpu | grep 'Model name'
+          sha256sum experiment/integer-generics/${{ matrix.version }}.swift
+          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4 bash experiment/integer-generics/check.sh ${{ matrix.version }} ${{ matrix.part }}

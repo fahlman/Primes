@@ -1,0 +1,31 @@
+name: Compare integer generic parameters
+
+# Temporary, on this study branch only. Runs when the chosen versions are written to compare.txt.
+on:
+  push:
+    branches: [claude/integer-generics]
+    paths: [experiment/integer-generics/compare.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare on ${{ matrix.runner }}
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [x86-01, x86-02, x86-03, x86-04, x86-05, x86-06, x86-07, x86-08, x86-09, x86-10, x86-11, x86-12, arm-1, arm-2]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            experiment
+          persist-credentials: false
+      - run: |
+          lscpu | grep 'Model name'
+          bash experiment/integer-generics/compare.sh $(cat experiment/integer-generics/compare.txt)
