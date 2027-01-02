@@ -1,0 +1,34 @@
+
+extension PrimeSieve {
+    static func table(_ name: String, passes: Int) {
+        let sieve = PrimeSieve(limit: 1_000_000)
+        func now() -> Int {
+            var t = timespec()
+            clock_gettime(CLOCK_MONOTONIC, &t)
+            return t.tv_sec * 1_000_000_000 + t.tv_nsec
+        }
+        let primes = PrimeSieve.small()
+        var times = [[Int]](repeating: [], count: primes.count)
+        var empty = [Int]()
+        for _ in 0..<passes {
+            memset(sieve.storage, 0, sieve.byteCount)
+            for (i, p) in primes.enumerated() {
+                let start = now()
+                sieve.markMultiples(of: p, from: (p * p - 3) / 2)
+                times[i].append(now() - start)
+            }
+            let start = now()
+            empty.append(now() - start)
+        }
+        precondition(sieve.primes().count == 78_498)
+        let clock = empty.sorted()[passes / 2]
+        let medians = times.map { $0.sorted()[passes / 2] - clock }
+        print("table", name, clock, medians.reduce(0, +), medians.map(String.init).joined(separator: " "))
+        print("primes", primes.map(String.init).joined(separator: " "))
+    }
+    static func small() -> [Int] {
+        let s = PrimeSieve(limit: 1000)
+        s.runSieve()
+        return s.primes().filter { $0 > 2 }
+    }
+}
