@@ -9,7 +9,7 @@ build() { # name, source, extra flags
     && cp /tmp/$1/.build/release/PrimeSieveSwift $O/$1 || { echo "BUILD FAILED $1"; tail -5 $O/$1.log; }
 }
 verify() {
-  swiftc -O -whole-module-optimization -target-cpu native "$2" $P/Tools/Verify.swift -o $O/$1-verify > $O/$1.verr 2>&1 || grep -m5 error $O/$1.verr
+  swiftc -O -whole-module-optimization -target-cpu native $(cat $X/$1.flags 2>/dev/null) "$2" $P/Tools/Verify.swift -o $O/$1-verify > $O/$1.verr 2>&1 || grep -m5 error $O/$1.verr
   $O/$1-verify 2>&1 | tail -3 | sed "s/^/verify $1: /"
 }
 shifts() { # variable shifts and instructions in the marking functions
@@ -30,5 +30,5 @@ done; done
 echo 'let s = PrimeSieve(limit: 1_000_000); s.runSieve(); print(s.primes().count)' > /tmp/main.swift
 for b in merged $v; do
   mkdir -p /tmp/alone-$b; cp /tmp/main.swift /tmp/alone-$b/; [ $b = merged ] && cp $merged /tmp/alone-$b/PrimeSieve.swift || cp $X/$b.swift /tmp/alone-$b/PrimeSieve.swift
-  s=$(date +%s%N); swiftc -O -whole-module-optimization -target-cpu native /tmp/alone-$b/*.swift -o /tmp/alone-$b/a; e=$(date +%s%N); echo "code $b: compile alone $(( (e - s) / 1000000 )) ms"
+  s=$(date +%s%N); swiftc -O -whole-module-optimization -target-cpu native $(cat $X/$b.flags 2>/dev/null) /tmp/alone-$b/*.swift -o /tmp/alone-$b/a; e=$(date +%s%N); echo "code $b: compile alone $(( (e - s) / 1000000 )) ms"
 done
