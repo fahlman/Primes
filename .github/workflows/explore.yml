@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [x86-a, x86-b, x86-c, arm-a, arm-b]
-        version: [kinds, kindsmost]
+        version: [sizes, sizesmost]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
