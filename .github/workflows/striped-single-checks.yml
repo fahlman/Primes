@@ -1,0 +1,340 @@
+name: Verify single-threaded striped Swift and compare upward controls
+
+# Fork only. Pin both solutions and exclude this workflow from the review tree.
+on:
+  push:
+    paths: [.github/workflows/striped-single-checks.yml]
+    branches:
+      - 'codex/swift-isolate'
+
+permissions:
+  contents: read
+
+env:
+  SOLUTION_REVISION: 20788a66d650a6ae8d6ac6394f38d5ef65668104
+  BASE_REVISION: a3e770a1d2ea80c05539d98aee2729cff5b7740b
+  SIEVE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+  IMAGE: swift:6.4.4
+  PACKAGE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+
+jobs:
+  validate:
+    name: Validate the image, ${{ matrix.architecture }}
+    if: github.repository == 'fahlman/Primes'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, architecture: amd64 }
+          - { runner: ubuntu-24.04-arm, architecture: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: workflow
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.SOLUTION_REVISION }}
+          path: solution
+          persist-credentials: false
+      - name: Build the image, run it, and verify the sieve
+        run: |
+          swift --version
+          swift solution/fork/swift/linux-docker/linux-validation.swift validate \
+            --solution-root "$GITHUB_WORKSPACE/solution" \
+            --solution-revision "$SOLUTION_REVISION" \
+            --workflow-root "$GITHUB_WORKSPACE/workflow" \
+            --platform "linux/${{ matrix.architecture }}" \
+            --output "$RUNNER_TEMP/evidence" \
+            --build-output "$RUNNER_TEMP/checks" \
+            --checks verify-wmo
+          lscpu
+          # The shared validator also supports historical multi-worker images.
+          # Require exactly three single-threaded records for this image.
+          grep -h '^[^;]*;' "$RUNNER_TEMP"/evidence/logs/[0-9]*-entry-smoke.stdout.log | tee records.txt
+          test "$(wc -l < records.txt)" -eq 3
+          for label in yellowcub_1bit_UInt8 yellowcub_fahlman_striped_UInt8 j-f1_yellowcub_bool; do
+            bits=1
+            if [ "$label" = j-f1_yellowcub_bool ]; then bits=8; fi
+            grep -Eq "^$label;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=$bits$" records.txt
+          done
+      - name: Show the record
+        if: always()
+        run: cat "$RUNNER_TEMP/evidence/validation.json"
+
+      - name: Save the native image checks
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: single-image-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+
+  tools:
+    name: Phase tools, ${{ matrix.runner }}
+    if: github.repository == 'fahlman/Primes'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.SOLUTION_REVISION }}
+          persist-credentials: false
+      - name: Check phase tools on the committed source
+        working-directory: fork/swift
+        run: |
+          set -eu
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker run --rm -i --network none -v "$GITHUB_WORKSPACE:/w" -w /w/fork/swift \
+            -v /tmp/primes-timing.lock:/tmp/primes-timing.lock:ro -e PACKAGE "$IMAGE" bash -seu <<'PHASE'
+          swift --version
+          sieve=../../$PACKAGE/Sources/PrimeSieveSwift/PrimeSieve.swift
+          mkdir -p .build/mark-order
+          swift phase-split/GenerateMarkTrace.swift "$sieve" .build/mark-order/main.swift
+          swiftc -O -whole-module-optimization .build/mark-order/main.swift -o .build/mark-order/check
+          .build/mark-order/check
+          sh phase-split/build-current.sh .build/phase
+          .build/phase/phase-current --check
+          build() {
+            swiftc $1 "$sieve" .build/phase/inputs/CurrentPhaseSieve.swift .build/phase/inputs/CurrentPhaseIdentity.swift \
+              phase-split/PhaseSourceGuard.swift phase-split/PhaseSieve.swift phase-split/CurrentPhaseVerify.swift -o "$2"
+          }
+          build '-O -sanitize=address' .build/phase/verify-asan & first=$!
+          build '-O -whole-module-optimization' .build/phase/verify-wmo & second=$!
+          wait $first; wait $second
+          # Foundation leaks 32 bytes here on Linux, with or without this change (Codex-F1 on #74).
+          ASAN_OPTIONS=detect_leaks=0 .build/phase/verify-asan
+          .build/phase/verify-wmo
+          PHASE
+
+  check:
+    name: Native and ASan, ${{ matrix.os }}
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.SOLUTION_REVISION }}
+          persist-credentials: false
+      - name: Verify and PhaseVerify, with AddressSanitizer and with the timed flags
+        run: |
+          set -eu
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker run --rm --network none -v "$PWD:/w" -w /w -e PACKAGE "$IMAGE" sh -c '
+            set -eu
+            swift --version
+            sieve="$PACKAGE/Sources/PrimeSieveSwift/PrimeSieve.swift"
+            phase=fork/swift/phase-split
+            asan="-O -sanitize=address"
+            timed="-O -whole-module-optimization -target-cpu native"
+            swiftc $asan "$sieve" "$PACKAGE/Tools/Verify.swift" -o /tmp/a1 & p1=$!
+            swiftc $asan "$sieve" $phase/PhaseSieve.swift $phase/PhaseVerify.swift -o /tmp/a2 & p2=$!
+            swiftc $timed "$sieve" "$PACKAGE/Tools/Verify.swift" -o /tmp/t1 & p3=$!
+            swiftc $timed "$sieve" $phase/PhaseSieve.swift $phase/PhaseVerify.swift -o /tmp/t2 & p4=$!
+            wait $p1; wait $p2; wait $p3; wait $p4
+            /tmp/a1 & p1=$!
+            /tmp/a2 & p2=$!
+            /tmp/t1 & p3=$!
+            /tmp/t2 & p4=$!
+            wait $p1; wait $p2; wait $p3; wait $p4'
+
+      - name: Check the single-threaded release CLI
+        run: |
+          set -eu
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker run --rm -v "$PWD:/w" -w /w "$IMAGE" swift build --package-path "$PACKAGE" -c release \
+            -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native
+          timeout 90 docker run --rm --network none -v "$PWD:/w:ro" -w /w "$IMAGE" \
+            swift fork/swift/check-striped-runner.swift "$PACKAGE/.build/release/PrimeSieveSwift"
+
+  generator:
+    name: Render and cross-check, ${{ matrix.os }}
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.BASE_REVISION }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.SOLUTION_REVISION }}
+          path: solution
+          persist-credentials: false
+      - name: Compare unchanged blocks, render and check ascending schedules
+        run: |
+          set -eu
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          test "$(git -C solution rev-parse HEAD)" = "$SOLUTION_REVISION"
+          test "$(git -C baseline rev-parse HEAD)" = "$BASE_REVISION"
+          docker run --rm -i --network none -v "$PWD:/w" -w /w -e PACKAGE "$IMAGE" bash -seu <<'CHECKS'
+          swift --version
+          for version in baseline solution; do
+            swift "$version/$PACKAGE/Tools/generate-dense.swift" > "$version.blocks"
+          done
+          sha256sum *.blocks
+          for version in baseline solution; do
+            sed '/BEGIN GENERATED TAIL 256/,/END GENERATED TAIL 256/d' "$version.blocks" > "$version.common"
+            test "$(grep -c 'BEGIN GENERATED' "$version.common")" = 7
+          done
+          cmp baseline.common solution.common
+          test "$(grep -c 'if chunks >' solution.blocks)" = 240
+          generator="solution/$PACKAGE/Tools/generate-dense.swift"
+          sieve="solution/$PACKAGE/Sources/PrimeSieveSwift/PrimeSieve.swift"
+          swift "$generator" --check "$sieve"
+          cp "$sieve" rendered.swift
+          swift "$generator" --write rendered.swift
+          cmp rendered.swift "$sieve"
+          swift solution/fork/swift/check-dense-generator.swift > current.json || { cat current.json; exit 1; }
+          CHECKS
+          cat current.json
+          jq -e '.command_count == 86 and .status == "passed" and .temporary_fixtures_removed' current.json
+
+  time:
+    needs: [validate, tools, check, generator]
+    if: github.repository == 'fahlman/Primes'
+    name: One worker on ${{ matrix.runner }}
+    runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [x86-a, x86-b, x86-c, x86-d, x86-e, x86-f, x86-g, x86-h, x86-i, x86-j, x86-k, x86-l, arm-a, arm-b]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: patch
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            experiment
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 4df5a7e20a376e442e752129f398dbda0009eb59
+          path: A
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 8f2fb7544c112906b64b6f130dcb19bfe437dd50
+          path: U
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 20788a66d650a6ae8d6ac6394f38d5ef65668104
+          path: S
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - name: Verify the source trees and construct the direction-only control
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          test "$(git -C patch rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C A rev-parse HEAD)" = "4df5a7e20a376e442e752129f398dbda0009eb59"
+          test "$(git -C U rev-parse HEAD)" = "8f2fb7544c112906b64b6f130dcb19bfe437dd50"
+          test "$(git -C A rev-parse HEAD:PrimeSwift/solution_1)" = 4e2a67c3ac0cb8565e664b32241486f921afe940
+          test "$(git -C U rev-parse HEAD:PrimeSwift/solution_1)" = c35ca784f4825d214b954641769c4dbecfd645c8
+          echo "c0c177d0ceb6f2b06d371552fc40143e585ae955f3ed9db5519e253c011398a5  patch/experiment/ascending-control.patch" | sha256sum -c -
+          mkdir -p B/PrimeSwift
+          cp -a A/PrimeSwift/solution_1 B/PrimeSwift/
+          git apply --directory=B --unidiff-zero patch/experiment/ascending-control.patch
+          echo "2e6d905f718516b1c3697ccafd23e7b79d91e31bf83032681e0d154d53de1974  B/$SIEVE" | sha256sum -c -
+          diff -qr --exclude=PrimeSieve.swift A/PrimeSwift/solution_1 B/PrimeSwift/solution_1
+          sha256sum A/"$SIEVE" B/"$SIEVE" U/"$SIEVE" patch/experiment/ascending-control.patch
+          test "$(git -C S rev-parse HEAD)" = "$SOLUTION_REVISION"
+          test "$(git -C S rev-parse HEAD:PrimeSwift/solution_1)" = e00cd2c744ee0803140adbf347d93b620fd94bf0
+          cmp "U/$SIEVE" "S/$SIEVE"
+          for v in B U S; do
+            sha256sum "$v/PrimeSwift/solution_1/Dockerfile" "$v/$PACKAGE"/Package.{swift,resolved} "$v/$PACKAGE"/Sources/*/*.swift >> evidence/inputs.sha256
+            for file in PrimeSwift/solution_1/Dockerfile "$PACKAGE"/Package.{swift,resolved} "$PACKAGE"/Sources/BenchmarkObserver/BenchmarkObserver.swift "$PACKAGE"/Sources/PrimeSieveSwift/BenchmarkDuration.swift; do
+              cmp "S/$file" "$v/$file"
+            done
+          done
+          cat evidence/inputs.sha256
+      - name: Compile the matched release builds before timing
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker pull "$IMAGE"
+          docker run --rm --network none "$IMAGE" swift --version
+          docker pull "$IMAGE-slim"
+          docker image inspect "$IMAGE" "$IMAGE-slim" --format '{{json .RepoDigests}}' | tee evidence/images.txt
+          for v in B U S; do
+            docker run --rm -v "$PWD/$v/PrimeSwift/solution_1:/opt/app" -w /opt/app "$IMAGE" \
+              swift build -v --configuration release -Xswiftc -O -Xswiftc -whole-module-optimization \
+              -Xswiftc -target-cpu -Xswiftc native --package-path PrimeSwift_1bitStriped_u8 \
+              > "evidence/$v.build" 2>&1 || { tail -60 "evidence/$v.build"; exit 1; }
+            exe="$v/$PACKAGE/.build/release/PrimeSieveSwift"
+            sha256sum "$exe" >> evidence/binaries.sha256
+            nm -nS --defined-only "$exe" | grep -E 'PrimeSieveSwift|BenchmarkObserver| main$' > "evidence/$v.symbols"
+            objdump -d --no-show-raw-insn "$exe" | sed -n -E '/^[[:xdigit:]]+ <(.*PrimeSieveSwift.*|.*BenchmarkObserver.*|main)>:/,/^$/p' > "evidence/$v.asm"
+            test -s "evidence/$v.asm"
+          done
+          cat evidence/binaries.sha256
+          sha256sum -c evidence/inputs.sha256
+          sha256sum -c evidence/binaries.sha256
+          docker run --rm --network none -v "$PWD:/w:ro" -w /w -e PACKAGE "$IMAGE-slim" sh -ec '
+            for v in B U S; do
+              output=$("$v/$PACKAGE/.build/release/PrimeSieveSwift" --time 0 2>&1) || { echo "$output"; exit 1; }
+              echo "single $v $output"
+              echo "$output" | grep -Eq "^Passes: 1, Time: [0-9.e+-]+, Avg: [0-9.e+-]+, Threads: 1, Limit: 1000000, Count: 78498, Valid: true, Checksum: 72$"
+              echo "$output" | grep -Eq "^yellowcub_fahlman_striped_UInt8;1;[0-9.e+-]+;1;algorithm=base,faithful=yes,bits=1$"
+            done' | tee evidence/single.txt
+      - name: Balanced one-worker comparison
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker run --rm --network none -v "$PWD:/w:ro" -w /w -e PACKAGE "$IMAGE-slim" sh -ec '
+            round=0
+            for order in "B U S" "U S B" "S B U" "S U B" "B S U" "U B S" "B U S" "U S B" "S B U" "S U B" "B S U" "U B S" "B U S" "U S B" "S B U" "S U B" "B S U" "U B S"; do
+              round=$((round + 1))
+              for v in $order; do
+                output=$("$v/$PACKAGE/.build/release/PrimeSieveSwift" 2>&1) || { echo "$output"; exit 1; }
+                echo "round=$round variant=$v :: $(printf "%s" "$output" | tr "\n" " ")"
+                test "$(echo "$output" | wc -l)" -eq 2
+                echo "$output" | grep -Eq "^Passes: [1-9][0-9]*, Time: [0-9.]+, Avg: [0-9.e+-]+, Threads: 1, Limit: 1000000, Count: 78498, Valid: true, Checksum: [0-9]+$"
+                echo "$output" | grep -Eq "^yellowcub_fahlman_striped_UInt8;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=1$"
+              done
+            done' | tee evidence/runs.txt
+          test "$(wc -l < evidence/runs.txt)" -eq 54
+          sha256sum -c evidence/binaries.sha256
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: single-${{ matrix.runner }}
+          path: evidence
+          if-no-files-found: error
