@@ -1,0 +1,31 @@
+--- a/Sources/PrimeSieveSwift/main.swift
++++ b/Sources/PrimeSieveSwift/main.swift
+@@ -70,13 +70,15 @@
+-    private func measure() -> Measurement {
+-        let byteCount = PrimeSieve.storageLayout(for: limit).byteCount
+-        var result = Measurement()
+-        let start = DispatchTime.now().uptimeNanoseconds
+-        repeat {
+-            // withStorage passes nil to the observer when the sieve has no bytes.
+-            let offset = byteCount == 0 ? 0 : result.passes % byteCount
+-            result.checksum &+= completedPass(limit: limit, offset: offset)
+-            result.passes += 1
+-            result.elapsed = DispatchTime.now().uptimeNanoseconds - start
+-        } while result.elapsed < targetNanoseconds
+-        return result
+-    }
++    private func measure() -> Measurement {
++        let byteCount = PrimeSieve.storageLayout(for: limit).byteCount
++        var result = Measurement()
++        var offset = 0
++        let start = DispatchTime.now().uptimeNanoseconds
++        repeat {
++            result.checksum &+= completedPass(limit: limit, offset: offset)
++            result.passes += 1
++            // Advance once per observation. Empty storage always uses offset zero.
++            offset += 1
++            if offset >= byteCount { offset = 0 }
++            result.elapsed = DispatchTime.now().uptimeNanoseconds - start
++        } while result.elapsed < targetNanoseconds
++        return result
++    }
