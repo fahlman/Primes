@@ -440,51 +440,64 @@ private func sweep(
     markSingles(storage, of: p, from: tail, to: end)
 }
 
-/// Marks one chunk, in 64-bit lanes.
+/// Marks each multiple of p in one chunk with an OR of its own, counting from bit `start`.
 @inline(always)
 private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int, width: Int) {
     if width == 512 {
         var chunk = base.loadUnaligned(fromByteOffset: index &* 64, as: SIMD8<UInt64>.self)
-        chunk[0] = marked(chunk[0], word: index &* 8, from: start, of: p)
-        chunk[1] = marked(chunk[1], word: index &* 8 &+ 1, from: start, of: p)
-        chunk[2] = marked(chunk[2], word: index &* 8 &+ 2, from: start, of: p)
-        chunk[3] = marked(chunk[3], word: index &* 8 &+ 3, from: start, of: p)
-        chunk[4] = marked(chunk[4], word: index &* 8 &+ 4, from: start, of: p)
-        chunk[5] = marked(chunk[5], word: index &* 8 &+ 5, from: start, of: p)
-        chunk[6] = marked(chunk[6], word: index &* 8 &+ 6, from: start, of: p)
-        chunk[7] = marked(chunk[7], word: index &* 8 &+ 7, from: start, of: p)
+        markLane(&chunk, 0, word: index &* 8, from: start, of: p)
+        markLane(&chunk, 1, word: index &* 8 &+ 1, from: start, of: p)
+        markLane(&chunk, 2, word: index &* 8 &+ 2, from: start, of: p)
+        markLane(&chunk, 3, word: index &* 8 &+ 3, from: start, of: p)
+        markLane(&chunk, 4, word: index &* 8 &+ 4, from: start, of: p)
+        markLane(&chunk, 5, word: index &* 8 &+ 5, from: start, of: p)
+        markLane(&chunk, 6, word: index &* 8 &+ 6, from: start, of: p)
+        markLane(&chunk, 7, word: index &* 8 &+ 7, from: start, of: p)
         base.storeBytes(of: chunk, toByteOffset: index &* 64, as: SIMD8<UInt64>.self)
     } else if width == 256 {
         var chunk = base.loadUnaligned(fromByteOffset: index &* 32, as: SIMD4<UInt64>.self)
-        chunk[0] = marked(chunk[0], word: index &* 4, from: start, of: p)
-        chunk[1] = marked(chunk[1], word: index &* 4 &+ 1, from: start, of: p)
-        chunk[2] = marked(chunk[2], word: index &* 4 &+ 2, from: start, of: p)
-        chunk[3] = marked(chunk[3], word: index &* 4 &+ 3, from: start, of: p)
+        markLane(&chunk, 0, word: index &* 4, from: start, of: p)
+        markLane(&chunk, 1, word: index &* 4 &+ 1, from: start, of: p)
+        markLane(&chunk, 2, word: index &* 4 &+ 2, from: start, of: p)
+        markLane(&chunk, 3, word: index &* 4 &+ 3, from: start, of: p)
         base.storeBytes(of: chunk, toByteOffset: index &* 32, as: SIMD4<UInt64>.self)
     } else if width == 128 {
         var chunk = base.loadUnaligned(fromByteOffset: index &* 16, as: SIMD2<UInt64>.self)
-        chunk[0] = marked(chunk[0], word: index &* 2, from: start, of: p)
-        chunk[1] = marked(chunk[1], word: index &* 2 &+ 1, from: start, of: p)
+        markLane(&chunk, 0, word: index &* 2, from: start, of: p)
+        markLane(&chunk, 1, word: index &* 2 &+ 1, from: start, of: p)
         base.storeBytes(of: chunk, toByteOffset: index &* 16, as: SIMD2<UInt64>.self)
     } else {
-        let word = base.loadUnaligned(fromByteOffset: index &* 8, as: UInt64.self)
-        base.storeBytes(of: marked(word, word: index, from: start, of: p), toByteOffset: index &* 8, as: UInt64.self)
+        var word = base.loadUnaligned(fromByteOffset: index &* 8, as: UInt64.self)
+        var bit = firstBit(inWord: index, from: start, of: p)
+        while bit < 64 {
+            word |= (1 &<< bit).littleEndian
+            bit &+= p
+        }
+        base.storeBytes(of: word, toByteOffset: index &* 8, as: UInt64.self)
     }
 }
 
-/// Marks each multiple of p in one 64-bit word individually, counting from bit `start`.
-/// Words are little-endian, so bit i is bit i & 7 of byte i >> 3.
+/// Marks each multiple of p in one 64-bit lane, each with an OR of the whole chunk. The
+/// compiler then keeps the chunk in one piece even when some lanes have no multiple.
 @inline(always)
-private func marked(_ value: UInt64, word: Int, from start: Int, of p: Int) -> UInt64 {
-    var value = UInt64(littleEndian: value)
-    // From the first multiple at or after this word, as an offset in the word.
-    let gap = word &* 64 &- start
-    var bit = gap > 0 ? p &- 1 &- Int(UInt(bitPattern: gap &- 1) % UInt(bitPattern: p)) : 0 &- gap
+private func markLane<Chunk: SIMD>(
+    _ chunk: inout Chunk, _ lane: Int, word: Int, from start: Int, of p: Int
+) where Chunk.Scalar == UInt64 {
+    var bit = firstBit(inWord: word, from: start, of: p)
     while bit < 64 {
-        value |= 1 &<< bit
+        var mark = Chunk(repeating: 0)
+        mark[lane] = (1 &<< bit).littleEndian
+        chunk |= mark
         bit &+= p
     }
-    return value.littleEndian
+}
+
+/// The first multiple of p at or after a 64-bit word, as an offset in that word, counting
+/// from bit `start`. Words are little-endian, so bit i is bit i & 7 of byte i >> 3.
+@inline(always)
+private func firstBit(inWord word: Int, from start: Int, of p: Int) -> Int {
+    let gap = word &* 64 &- start
+    return gap > 0 ? p &- 1 &- Int(UInt(bitPattern: gap &- 1) % UInt(bitPattern: p)) : 0 &- gap
 }
 
 /// Calls `body` with 0, 1, 2, … below `count`, as separate calls instead of a loop. The
