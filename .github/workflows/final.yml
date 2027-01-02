@@ -4,7 +4,6 @@ name: Striped Swift verification and paired comparison
 on:
   push:
     branches: [codex/swift-refactor]
-    paths: [.github/workflows/final.yml]
 
 permissions:
   contents: read
