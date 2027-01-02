@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [x86-a, arm-a]
-        version: [final]
+        runner: [x86-a, x86-b, x86-c, x86-d, x86-e, arm-a, arm-b, arm-c]
+        version: [table]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -30,4 +30,4 @@ jobs:
           persist-credentials: false
       - run: |
           lscpu | grep 'Model name'
-          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4 bash experiment/integer-generics/explore.sh ${{ matrix.version }}
+          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4 bash experiment/integer-generics/inspect.sh ${{ matrix.version }}
