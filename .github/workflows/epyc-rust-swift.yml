@@ -1,0 +1,161 @@
+name: EPYC single-worker Rust and Swift comparison
+# Actions selects the shipping compiler/runtime containers. No changes to benchmark code.
+on:
+  push:
+    branches: [codex/swift-isolate]
+    paths: [.github/workflows/epyc-rust-swift.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ubuntu-24.04
+    name: EPYC assignment ${{ matrix.slot }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [a, b, c, d, e, f, g, h, i, j, k, l]
+    env:
+      LC_ALL: C
+      SWIFT_PACKAGE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+      RUST_PACKAGE: PrimeRust/solution_1
+    steps:
+      - name: Record host and select only EPYC
+        id: cpu
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          if grep -Eq '^Model name:.*EPYC' evidence/cpu.txt; then
+            echo 'epyc=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Skipped non-EPYC assignment' | tee evidence/skip.txt
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.cpu.outputs.epyc == 'true'
+        with:
+          ref: a30a458ba142d8bef5021a8761e83d11702d62d8
+          path: A
+          sparse-checkout: PrimeSwift/solution_1
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.cpu.outputs.epyc == 'true'
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: 95b6354127d72f60ebe006615921c682ae9c1d0c
+          path: C
+          sparse-checkout: PrimeSwift/solution_1
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.cpu.outputs.epyc == 'true'
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: 05bc9c9bfb1f5c8bae65f4b3af025d9636b999ae
+          path: R
+          sparse-checkout: PrimeRust/solution_1
+          persist-credentials: false
+      - name: Verify exact trees and build the three entries
+        if: steps.cpu.outputs.epyc == 'true'
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          for v in A C R; do git -C "$v" rev-parse HEAD | tee -a evidence/heads.txt; done
+          test "$(git -C A rev-parse HEAD)" = a30a458ba142d8bef5021a8761e83d11702d62d8
+          test "$(git -C C rev-parse HEAD)" = 95b6354127d72f60ebe006615921c682ae9c1d0c
+          test "$(git -C R rev-parse HEAD)" = 05bc9c9bfb1f5c8bae65f4b3af025d9636b999ae
+          test "$(git -C A rev-parse HEAD:PrimeSwift/solution_1)" = 5d694751184a77c59012f807c09397e50229a310
+          test "$(git -C C rev-parse HEAD:PrimeSwift/solution_1)" = dcfee383b74bc10f0d2600ab72eae74013e17934
+          test "$(git -C R rev-parse HEAD:PrimeRust/solution_1)" = 8102c36f78e99e91e854d2333677f7f27a4800d3
+          test "$(git -C R rev-parse HEAD:PrimeSwift/solution_1)" = dcfee383b74bc10f0d2600ab72eae74013e17934
+          for v in A C; do
+            sha256sum "$v"/PrimeSwift/solution_1/Dockerfile "$v/$SWIFT_PACKAGE"/Package.{swift,resolved} "$v/$SWIFT_PACKAGE"/Sources/*/*.swift
+          done > evidence/inputs.sha256
+          sha256sum R/"$RUST_PACKAGE"/{Cargo.toml,Cargo.lock,.cargo/config.toml,Dockerfile,run.sh,cokieminer-base-sieve/Cargo.toml,cokieminer-base-sieve/src/*.rs} >> evidence/inputs.sha256
+          cat evidence/inputs.sha256
+          docker version > evidence/docker.txt
+          for img in swift:6.4.4 swift:6.4.4-slim swift:6.3.3 swift:6.3.3-slim rust:1.99-slim-trixie debian:trixie-slim; do
+            docker pull "$img"
+            docker image inspect "$img" --format '{{json .RepoDigests}} {{.Id}}' | tee -a evidence/images.txt
+          done
+          mkdir bin
+          for v in A C; do
+            if [ "$v" = A ]; then image=swift:6.4.4; target=native; else image=swift:6.3.3; target=haswell; fi
+            docker run --rm --network none "$image" swift --version | tee -a evidence/versions.txt
+            docker run --rm -v "$PWD/$v/PrimeSwift/solution_1:/opt/app" -w /opt/app "$image" \
+              swift build -v --configuration release -Xswiftc -O -Xswiftc -whole-module-optimization \
+              -Xswiftc -target-cpu -Xswiftc "$target" --package-path PrimeSwift_1bitStriped_u8 \
+              > "evidence/$v.build" 2>&1 || { tail -60 "evidence/$v.build"; exit 1; }
+            cp "$v/$SWIFT_PACKAGE/.build/release/PrimeSieveSwift" "bin/$v"
+          done
+          docker run --rm --network none rust:1.99-slim-trixie rustc -vV | tee -a evidence/versions.txt
+          docker run --rm -v "$PWD/R/$RUST_PACKAGE:/app" -w /app rust:1.99-slim-trixie sh -ec '
+            cargo test --locked --release -p cokieminer-base-sieve
+            cargo build -vv --locked --release -p cokieminer-base-sieve' 2>&1 | tee evidence/R.build
+          cp "R/$RUST_PACKAGE/target/release/cokieminer-base-sieve" bin/R
+          for v in A C R; do
+            nm -nS --defined-only "bin/$v" > "evidence/$v.symbols"
+            objdump -Cd --no-show-raw-insn "bin/$v" > "evidence/$v.asm"
+          done
+          sha256sum bin/{A,C,R} | tee evidence/binaries.sha256
+          sha256sum -c evidence/inputs.sha256
+      - name: Gate every timed machine on output and correctness
+        if: steps.cpu.outputs.epyc == 'true'
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          for v in A C; do
+            if [ "$v" = A ]; then image=swift:6.4.4-slim; else image=swift:6.3.3-slim; fi
+            output=$(docker run --rm --network none -v "$PWD/bin:/binrace:ro" "$image" "/binrace/$v" --time 0 2>&1) || { echo "$output"; exit 1; }
+            echo "$v $output" | tee -a evidence/single.txt
+            grep -Eq '^Passes: 1, Time: [0-9.e+-]+, Avg: [0-9.e+-]+, (Threads: 1, )?Limit: 1000000, Count: 78498, Valid: true, Checksum: 72$' <<< "$output"
+            grep -Eq '^yellowcub_fahlman_striped_UInt8;1;[0-9.e+-]+;1;algorithm=base,faithful=yes,bits=1$' <<< "$output"
+          done
+          docker run --rm --network none -v "$PWD/bin:/binrace:ro" debian:trixie-slim /binrace/R --check | tee -a evidence/single.txt
+          grep -Fx 'limit=1000000, count=78498' evidence/single.txt
+          output=$(docker run --rm --network none -v "$PWD/bin:/binrace:ro" debian:trixie-slim /binrace/R --threads 1 --seconds 0.01 2>&1)
+          echo "$output" | tee -a evidence/single.txt
+          grep -Eq '^limit=1000000, primes=78498, bitmap=62504 bytes, passes=[1-9][0-9]*, time=[0-9.]+s, threads=1, validated=yes$' <<< "$output"
+          grep -Eq '^CokieMiner_rust_base;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=1$' <<< "$output"
+          sha256sum -c evidence/binaries.sha256
+      - name: Compare one worker at one million
+        if: steps.cpu.outputs.epyc == 'true'
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          round=0
+          for cycle in 1 2 3; do
+            for order in 'R A C' 'A C R' 'C R A' 'C A R' 'R C A' 'A R C'; do
+              round=$((round+1))
+              for v in $order; do
+                case "$v" in
+                  A) image=swift:6.4.4-slim ;;
+                  C) image=swift:6.3.3-slim ;;
+                  R) image=debian:trixie-slim ;;
+                esac
+                output=$(docker run --rm --network none -v "$PWD/bin:/binrace:ro" "$image" "/binrace/$v" 2>&1) || { echo "$output"; exit 1; }
+                echo "round=$round variant=$v :: $(printf '%s' "$output" | tr '\n' ' ')" | tee -a evidence/runs.txt
+                test "$(wc -l <<< "$output")" -eq 2
+                if [ "$v" = R ]; then
+                  grep -Eq '^limit=1000000, primes=78498, bitmap=62504 bytes, passes=[1-9][0-9]*, time=[0-9.]+s, threads=1, validated=yes$' <<< "$output"
+                  label=CokieMiner_rust_base
+                else
+                  grep -Eq '^Passes: [1-9][0-9]*, Time: [0-9.]+, Avg: [0-9.e+-]+, (Threads: 1, )?Limit: 1000000, Count: 78498, Valid: true, Checksum: [0-9]+$' <<< "$output"
+                  label=yellowcub_fahlman_striped_UInt8
+                fi
+                grep -Eq "^$label;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=1$" <<< "$output"
+              done
+            done
+          done
+          test "$(wc -l < evidence/runs.txt)" -eq 54
+          sha256sum -c evidence/binaries.sha256
+      - name: Save CPU selection and all evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: epyc-${{ matrix.slot }}
+          path: evidence
+          if-no-files-found: error
