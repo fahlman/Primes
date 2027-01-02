@@ -26,3 +26,9 @@ shifts merged; shifts $v
 for round in 1 2 3; do for b in merged $v; do
   [ -x $O/$b ] && echo "round=$round variant=$b :: $($O/$b --time 2 2>&1 | tr '\n' ' ')"
 done; done
+# The compiler's time for the sieve and a small program, alone on the machine.
+echo 'let s = PrimeSieve(limit: 1_000_000); s.runSieve(); print(s.primes().count)' > /tmp/main.swift
+for b in merged $v; do
+  mkdir -p /tmp/alone-$b; cp /tmp/main.swift /tmp/alone-$b/; [ $b = merged ] && cp $merged /tmp/alone-$b/PrimeSieve.swift || cp $X/$b.swift /tmp/alone-$b/PrimeSieve.swift
+  s=$(date +%s%N); swiftc -O -whole-module-optimization -target-cpu native /tmp/alone-$b/*.swift -o /tmp/alone-$b/a; e=$(date +%s%N); echo "code $b: compile alone $(( (e - s) / 1000000 )) ms"
+done
