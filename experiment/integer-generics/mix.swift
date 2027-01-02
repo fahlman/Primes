@@ -95,11 +95,11 @@ final class PrimeSieve {
         case 59: Middle<59>.mark(storage, to: oddCount)
         case 61: Middle<61>.mark(storage, to: oddCount)
         case 63: Middle<63>.mark(storage, to: oddCount)
-        case 65: Large<65>.mark(storage, to: bits)
-        case 67: Large<67>.mark(storage, to: bits)
-        case 69: Large<69>.mark(storage, to: bits)
-        case 71: Large<71>.mark(storage, to: bits)
-        case 73: Large<73>.mark(storage, to: bits)
+        case 65: Middle<65>.mark(storage, to: bits)
+        case 67: Middle<67>.mark(storage, to: bits)
+        case 69: Middle<69>.mark(storage, to: bits)
+        case 71: Middle<71>.mark(storage, to: bits)
+        case 73: Middle<73>.mark(storage, to: bits)
         case 75: Large<75>.mark(storage, to: bits)
         case 77: Large<77>.mark(storage, to: bits)
         case 79: Large<79>.mark(storage, to: bits)
@@ -119,6 +119,7 @@ final class PrimeSieve {
         case 107: Large<107>.mark(storage, to: bits)
         case 109: Large<109>.mark(storage, to: bits)
         case 111: Large<111>.mark(storage, to: bits)
+        #if arch(arm64)
         case 113: Spaced<113>.mark(storage, to: bits)
         case 115: Spaced<115>.mark(storage, to: bits)
         case 117: Spaced<117>.mark(storage, to: bits)
@@ -191,6 +192,7 @@ final class PrimeSieve {
         case 251: Spaced<251>.mark(storage, to: bits)
         case 253: Spaced<253>.mark(storage, to: bits)
         case 255: Spaced<255>.mark(storage, to: bits)
+        #endif
         default: markSparseMultiples(of: p, from: square)
         }
     }
@@ -214,9 +216,9 @@ final class PrimeSieve {
         @inline(never)
         static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
             #if arch(arm64)
-            sweep(storage, of: p, to: end, width: 64, most: 64)
+            sweep(storage, of: p, to: end, width: 64, most: 112)
             #else
-            sweep(storage, of: p, to: end, width: 256, most: 64)
+            sweep(storage, of: p, to: end, width: 256, most: 112)
             #endif
         }
     }
@@ -226,9 +228,9 @@ final class PrimeSieve {
         @inline(never)
         static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
             #if arch(arm64)
-            sweep(storage, of: p, to: end, width: 128, most: 112)
+            sweep(storage, of: p, to: end, width: 64, most: 112)
             #else
-            sweep(storage, of: p, to: end, width: 256, most: 112)
+            sweep(storage, of: p, to: end, width: 128, most: 112)
             #endif
         }
     }
@@ -298,14 +300,6 @@ final class PrimeSieve {
         bytes.storeBytes(of: marked.littleEndian, toByteOffset: wordOffset, as: UInt64.self)
     }
     #else
-    /// Factors 113 to 255, in chunks of 256 bits.
-    private enum Spaced<let p: Int> {
-        @inline(never)
-        static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
-            sweep(storage, of: p, to: end, width: 256, most: 256)
-        }
-    }
-
     /// Eight consecutive multiples fall on all eight bit offsets
     /// within a byte, and their byte offsets repeat every p bytes, so one loop marks
     /// a group of eight per iteration, each with its own single-bit mask. The first
@@ -419,8 +413,8 @@ private func sweep(
     // p is its own inverse modulo 8. Each step doubles the number of correct bits.
     let square = (p * p - 3) / 2
     var inverse = p
-    inverse = inverse * (2 - p * inverse) & 1023
-    inverse = inverse * (2 - p * inverse) & 1023
+    inverse = inverse * (2 - p * inverse) & 255
+    inverse = inverse * (2 - p * inverse) & 255
     let boundary = square + (-square * inverse & (width - 1)) * p
 
     // From p² to the boundary: in chunks, if all of them are in the sieve.
@@ -441,7 +435,7 @@ private func sweep(
     }
 
     // Fewer than p whole chunks remain, plus any partial one.
-    if width >= 256 {
+    if width == 256 {
         let chunks = end / width - tail / width
         markChunks(group, 0, count: chunks, from: 0)
         tail += (width * chunks + p - 1) / p * p
@@ -452,18 +446,7 @@ private func sweep(
 /// Marks one chunk, in 64-bit lanes.
 @inline(always)
 private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int, width: Int) {
-    if width == 512 {
-        var chunk = base.loadUnaligned(fromByteOffset: index &* 64, as: SIMD8<UInt64>.self)
-        chunk[0] = marked(chunk[0], word: index &* 8, from: start, of: p)
-        chunk[1] = marked(chunk[1], word: index &* 8 &+ 1, from: start, of: p)
-        chunk[2] = marked(chunk[2], word: index &* 8 &+ 2, from: start, of: p)
-        chunk[3] = marked(chunk[3], word: index &* 8 &+ 3, from: start, of: p)
-        chunk[4] = marked(chunk[4], word: index &* 8 &+ 4, from: start, of: p)
-        chunk[5] = marked(chunk[5], word: index &* 8 &+ 5, from: start, of: p)
-        chunk[6] = marked(chunk[6], word: index &* 8 &+ 6, from: start, of: p)
-        chunk[7] = marked(chunk[7], word: index &* 8 &+ 7, from: start, of: p)
-        base.storeBytes(of: chunk, toByteOffset: index &* 64, as: SIMD8<UInt64>.self)
-    } else if width == 256 {
+    if width == 256 {
         var chunk = base.loadUnaligned(fromByteOffset: index &* 32, as: SIMD4<UInt64>.self)
         chunk[0] = marked(chunk[0], word: index &* 4, from: start, of: p)
         chunk[1] = marked(chunk[1], word: index &* 4 &+ 1, from: start, of: p)
@@ -514,8 +497,4 @@ private func writeOut(_ count: Int, most: Int, _ body: (Int) -> Void) {
     eight(0); eight(8); eight(16); eight(24)
     if most > 32 { eight(32); eight(40); eight(48); eight(56) }
     if most > 64 { eight(64); eight(72); eight(80); eight(88); eight(96); eight(104) }
-    if most > 112 {
-        eight(112); eight(120); eight(128); eight(136); eight(144); eight(152); eight(160); eight(168); eight(176)
-        eight(184); eight(192); eight(200); eight(208); eight(216); eight(224); eight(232); eight(240); eight(248)
-    }
 }
