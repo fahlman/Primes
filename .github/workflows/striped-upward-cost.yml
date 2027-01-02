@@ -1,0 +1,218 @@
+name: Separate upward marking and Swift refactor costs
+# Diagnostic branch only. Docker and the Actions jobs orchestrate Swift checks and runs.
+on:
+  push:
+    branches: [codex/swift-isolate]
+    paths: [.github/workflows/striped-upward-cost.yml]
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+  SIEVE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+  ENTRY: ./PrimeSwift_1bitStriped_u8/.build/release/PrimeSieveSwift
+
+jobs:
+  verify:
+    if: github.repository == 'fahlman/Primes'
+    name: Verify older upward control on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: patch
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            experiment
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 4df5a7e20a376e442e752129f398dbda0009eb59
+          path: A
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 8f2fb7544c112906b64b6f130dcb19bfe437dd50
+          path: U
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - name: Verify the source trees and construct the direction-only control
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          test "$(git -C patch rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C A rev-parse HEAD)" = "4df5a7e20a376e442e752129f398dbda0009eb59"
+          test "$(git -C U rev-parse HEAD)" = "8f2fb7544c112906b64b6f130dcb19bfe437dd50"
+          test "$(git -C A rev-parse HEAD:PrimeSwift/solution_1)" = 4e2a67c3ac0cb8565e664b32241486f921afe940
+          test "$(git -C U rev-parse HEAD:PrimeSwift/solution_1)" = c35ca784f4825d214b954641769c4dbecfd645c8
+          echo "c0c177d0ceb6f2b06d371552fc40143e585ae955f3ed9db5519e253c011398a5  patch/experiment/ascending-control.patch" | sha256sum -c -
+          mkdir -p B/PrimeSwift
+          cp -a A/PrimeSwift/solution_1 B/PrimeSwift/
+          git apply --directory=B --unidiff-zero patch/experiment/ascending-control.patch
+          echo "2e6d905f718516b1c3697ccafd23e7b79d91e31bf83032681e0d154d53de1974  B/$SIEVE" | sha256sum -c -
+          diff -qr --exclude=PrimeSieve.swift A/PrimeSwift/solution_1 B/PrimeSwift/solution_1
+          sha256sum A/"$SIEVE" B/"$SIEVE" U/"$SIEVE" patch/experiment/ascending-control.patch
+      - name: Check direction, prime lists and flags with one worker
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          sed -e 's/markSparseWord(containing: bit)/markWord(containing: bit)/g' -e 's/wordOffset \* 8/offset * 8/g' U/fork/swift/phase-split/GenerateMarkTrace.swift > evidence/Trace.swift
+          docker run --rm -i --network none -e SIEVE -e PACKAGE -v "$PWD:/w:ro" -w /w swift:6.4.4 bash -seu <<'CHECK' | tee evidence/verify.txt
+          swift --version
+          phase=U/fork/swift/phase-split
+          swift evidence/Trace.swift "B/$SIEVE" /tmp/main.swift
+          swiftc -O -whole-module-optimization /tmp/main.swift -o /tmp/trace
+          /tmp/trace
+          for mode in asan native; do
+            flags="-O -sanitize=address"
+            if [ "$mode" = native ]; then flags="-O -whole-module-optimization -target-cpu native"; fi
+            swiftc $flags "B/$SIEVE" "U/$PACKAGE/Tools/Verify.swift" -o /tmp/lists
+            swiftc $flags "B/$SIEVE" "$phase/PhaseSieve.swift" "$phase/PhaseVerify.swift" -o /tmp/flags
+            /tmp/lists
+            /tmp/flags
+          done
+          CHECK
+      - name: Retain the evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: upward-${{ matrix.runner }}
+          path: evidence
+          if-no-files-found: error
+
+  time:
+    needs: verify
+    if: github.repository == 'fahlman/Primes'
+    name: One worker on ${{ matrix.runner }}
+    runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [x86-a, x86-b, x86-c, x86-d, x86-e, x86-f, x86-g, x86-h, x86-i, x86-j, x86-k, x86-l, arm-a, arm-b]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: patch
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            experiment
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 4df5a7e20a376e442e752129f398dbda0009eb59
+          path: A
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 8f2fb7544c112906b64b6f130dcb19bfe437dd50
+          path: U
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: a3e770a1d2ea80c05539d98aee2729cff5b7740b
+          path: D
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: 95b6354127d72f60ebe006615921c682ae9c1d0c
+          path: T
+          persist-credentials: false
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+      - name: Verify the source trees and construct the direction-only control
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          test "$(git -C patch rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C A rev-parse HEAD)" = "4df5a7e20a376e442e752129f398dbda0009eb59"
+          test "$(git -C U rev-parse HEAD)" = "8f2fb7544c112906b64b6f130dcb19bfe437dd50"
+          test "$(git -C A rev-parse HEAD:PrimeSwift/solution_1)" = 4e2a67c3ac0cb8565e664b32241486f921afe940
+          test "$(git -C U rev-parse HEAD:PrimeSwift/solution_1)" = c35ca784f4825d214b954641769c4dbecfd645c8
+          echo "c0c177d0ceb6f2b06d371552fc40143e585ae955f3ed9db5519e253c011398a5  patch/experiment/ascending-control.patch" | sha256sum -c -
+          mkdir -p B/PrimeSwift
+          cp -a A/PrimeSwift/solution_1 B/PrimeSwift/
+          git apply --directory=B --unidiff-zero patch/experiment/ascending-control.patch
+          echo "2e6d905f718516b1c3697ccafd23e7b79d91e31bf83032681e0d154d53de1974  B/$SIEVE" | sha256sum -c -
+          diff -qr --exclude=PrimeSieve.swift A/PrimeSwift/solution_1 B/PrimeSwift/solution_1
+          sha256sum A/"$SIEVE" B/"$SIEVE" U/"$SIEVE" patch/experiment/ascending-control.patch
+      - name: Build the five original Docker contexts and verify each executable
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          test "$(git -C D rev-parse HEAD)" = "a3e770a1d2ea80c05539d98aee2729cff5b7740b"
+          test "$(git -C T rev-parse HEAD)" = "95b6354127d72f60ebe006615921c682ae9c1d0c"
+          test "$(git -C D rev-parse HEAD:PrimeSwift/solution_1)" = 3c129146829220ab0e4eb579aac4fd67acbf126f
+          test "$(git -C T rev-parse HEAD:PrimeSwift/solution_1)" = dcfee383b74bc10f0d2600ab72eae74013e17934
+          docker version > evidence/docker.txt
+          for v in A B D U T; do
+            if [ "$v" != T ]; then cmp A/PrimeSwift/solution_1/Dockerfile "$v/PrimeSwift/solution_1/Dockerfile"; fi
+            sha256sum "$v/PrimeSwift/solution_1/Dockerfile" "$v/$PACKAGE"/Package.{swift,resolved} "$v/$PACKAGE"/Sources/*/*.swift >> evidence/inputs.sha256
+            docker build --progress plain -t "primes:$v" "$v/PrimeSwift/solution_1" > "evidence/$v.build" 2>&1 || { tail -80 "evidence/$v.build"; exit 1; }
+            docker image inspect "primes:$v" --format '{{.Id}}' | tee "evidence/$v.image"
+            docker run --rm --network none --entrypoint /usr/bin/sha256sum "primes:$v" "$ENTRY" | tee "evidence/$v.binary"
+            echo "binary $v $(cat "evidence/$v.binary")"
+          done
+          cat evidence/inputs.sha256
+          sha256sum -c evidence/inputs.sha256
+          for v in A B D U T; do
+            output=$(docker run --rm --network none --entrypoint "$ENTRY" "primes:$v" --time 0 2>&1) || { echo "$output"; exit 1; }
+            echo "single $v $output" | tee -a evidence/single.txt
+            echo "$output" | grep -Eq '^Passes: 1, Time: [0-9.e+-]+, Avg: [0-9.e+-]+, (Threads: 1, )?Limit: 1000000, Count: 78498, Valid: true, Checksum: 72$'
+            echo "$output" | grep -Eq '^yellowcub_fahlman_striped_UInt8;1;[0-9.e+-]+;1;algorithm=base,faithful=yes,bits=1$'
+          done
+      - name: One worker per invocation in balanced order
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          round=0
+          for order in "A B T D U" "B D A U T" "D U B T A" "U T D A B" "T A U B D" "U D T B A" "T U A D B" "A T B U D" "B A D T U" "D B U A T"; do
+            round=$((round + 1))
+            for v in $order; do
+              output=$(docker run --rm --network none --entrypoint "$ENTRY" "primes:$v" 2>&1) || { echo "$output"; exit 1; }
+              echo "round=$round variant=$v :: $(printf '%s' "$output" | tr '\n' ' ')" | tee -a evidence/runs.txt
+              test "$(echo "$output" | wc -l)" -eq 2
+              echo "$output" | grep -Eq '^Passes: [1-9][0-9]*, Time: [0-9.]+, Avg: [0-9.e+-]+, (Threads: 1, )?Limit: 1000000, Count: 78498, Valid: true, Checksum: [0-9]+$'
+              echo "$output" | grep -Eq '^yellowcub_fahlman_striped_UInt8;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=1$'
+            done
+          done
+          test "$(wc -l < evidence/runs.txt)" -eq 50
+          for v in A B D U T; do
+            docker run --rm --network none --entrypoint /usr/bin/sha256sum "primes:$v" "$ENTRY" | cmp - "evidence/$v.binary"
+          done
+      - name: Retain the evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: upward-${{ matrix.runner }}
+          path: evidence
+          if-no-files-found: error
