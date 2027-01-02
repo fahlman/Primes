@@ -1,17 +1,13 @@
-# Runs inside swift:6.4.4: which functions are left, and where positions are still computed.
+# Runs inside swift:6.4.4: the code made for AMD's newer processors, without running it.
 set -u
-P=PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8; X=experiment/integer-generics; v=$1
-cat > /tmp/main.swift <<'M'
-let s = PrimeSieve(limit: 1_000_000); s.runSieve(); print(s.primes().count)
-M
-mkdir -p /tmp/s; cp $X/$v.swift /tmp/s/PrimeSieve.swift; cp /tmp/main.swift /tmp/s/
-F="$(cat $X/$v.flags 2>/dev/null)"
-swiftc -O -whole-module-optimization -target-cpu native $F /tmp/s/*.swift -o /tmp/s/a && /tmp/s/a
-objdump -d --no-show-raw-insn /tmp/s/a | swift demangle --simplified > /tmp/s/asm
-echo "by kind: functions, instructions, variable shifts"
-awk '/^[0-9a-f]+ <.*>:$/ { f=$0; sub(/^[0-9a-f]+ </,"",f); k=f; gsub(/<[0-9]+>|#[0-9]+|[0-9]+/,"N",k); on = f ~ /PrimeSieve|Dense|mark/; if (on) n[k]++; next }
-  on && NF > 1 { i[k]++; if ($0 ~ /\t(shlx|shrx|sarx|btsq?|bts)|(shl|shr|sar)[qlwb]? +%cl|\t(lsl|lsr|lslv|lsrv)[ \t]+[xw][0-9]+, [xw][0-9]+, [xw][0-9]+/) s[k]++ }
-  END { for (k in n) printf "%5d %7d %6d  %s\n", n[k], i[k], s[k], substr(k,1,200) }' /tmp/s/asm | sort -k3nr | head -14
-swiftc -O -whole-module-optimization -target-cpu native $F -emit-sil /tmp/s/*.swift 2>/dev/null | swift demangle --simplified > /tmp/s/sil
-echo "SIL calls left inside Dense functions:"
-awk '/^sil / { on = $0 ~ /Dense/ ; next } /^\/\/ / { name=$0 } on && /function_ref/ { sub(/.*function_ref /,""); gsub(/[0-9]+/,"N"); c[$0]++ } END { for (k in c) printf "%6d %s\n", c[k], substr(k,1,200) }' /tmp/s/sil | sort -nr | head -12
+P=PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8; X=experiment/integer-generics
+echo 'let s = PrimeSieve(limit: 1_000_000); s.runSieve(); print(s.primes().count)' > /tmp/main.swift
+one() { mkdir -p /tmp/$1; cp $2 /tmp/$1/PrimeSieve.swift; cp /tmp/main.swift /tmp/$1/
+  swiftc -O -whole-module-optimization -target-cpu $3 /tmp/$1/*.swift -o /tmp/$1/$3 && objdump -d --no-show-raw-insn /tmp/$1/$3 | swift demangle --simplified > /tmp/$1/$3.asm
+  awk -v n="$1 $3" '/^[0-9a-f]+ <.*>:$/ { on = /PrimeSieve/; next } on { i++; if (/zmm/) z++; if (/ymm/) y++; if (/xmm/) x++; if (/zmm.*\(.*\)$/ || /vmov.*zmm[0-9]+,.*\(/) zs++ } END { printf "%s: %d instructions, zmm %d (stores %d), ymm %d, xmm %d\n", n, i, z, zs, y, x }' /tmp/$1/$3.asm; }
+one merged $P/Sources/PrimeSieveSwift/PrimeSieve.swift znver4 & one whole $X/whole.swift znver4 & wait
+one merged $P/Sources/PrimeSieveSwift/PrimeSieve.swift graniterapids & one whole $X/whole.swift graniterapids & wait
+echo "== whole, factor 7, znver4"; awk '/^[0-9a-f]+ <.*Dense<7>|^[0-9a-f]+ <.*#7>/ { on=1 } /^$/ { on=0 } on' /tmp/whole/znver4.asm | head -120
+grep -E '^[0-9a-f]+ <.*Dense' /tmp/whole/znver4.asm | head -4
+echo "== merged, wide groups, znver4"; awk '/^[0-9a-f]+ <.*markWideGroups/ { on=1 } /^$/ { on=0 } on' /tmp/merged/znver4.asm | head -150
+grep -E '^[0-9a-f]+ <.*mark' /tmp/merged/znver4.asm
