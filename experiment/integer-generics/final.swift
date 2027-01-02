@@ -226,6 +226,8 @@ final class PrimeSieve {
             return square + (-square * inverse & (width - 1)) * p
         }
 
+        /// Kept as one function for each factor, so that callers don't each get a copy.
+        @inline(never)
         static func mark(_ storage: UnsafeMutablePointer<UInt8>, oddCount: Int, byteCount: Int) {
             let bytes = UnsafeMutableRawPointer(storage)
             // Small factors stop at the last candidate. Larger ones also mark the
