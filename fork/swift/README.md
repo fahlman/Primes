@@ -44,14 +44,15 @@ both the generator's dispatch checks and the phase tool's cutoff substitution.
 
 Two details matter when changing the template or runner.
 
-- Keep each chunk width paired with its group function. The generator checks
-  each call against the schedule before writing. On arm64, `markWord(containing:)`
-  marks one sparse bit. The dense `markWord` overload takes a group, word index,
+- Each `Schedule` selects its chunk width and group function together. The
+  generator supplies the width and checks both selections before writing.
+  On arm64, `markSparseWord(containing:)` marks one bit. The dense `markWord` takes a group, word index,
   first offset and stride, and can mark several bits.
 - In [the runner](../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/main.swift),
-  each thread is the sole writer of one `Worker`. The caller reads the results
-  only after every worker leaves the dispatch group. The class itself provides
-  no synchronization. Keep that ownership boundary if changing thread handling.
+  each thread measures its own passes locally. Only the completed measurements
+  enter the shared result, under one lock and after timing. Add passes and
+  checksums, but use the longest duration because the runs overlap. A single
+  thread needs no synchronization.
 
 ## Build and verify
 
@@ -65,6 +66,14 @@ sh ./run.sh
 ```
 
 `run.sh` builds the unchanged development benchmark with the canonical sieve and separately compiled observer. It uses `-O -whole-module-optimization`, limit 1,000,000 and at least five seconds; allocation through release is timed. Validation expects 78,498 primes.
+
+After building the striped package in release mode, check the actual executable
+from this directory under the same lock. Zero seconds forces one complete pass
+per thread, so the worker totals and checksum have exact expected values.
+
+```sh
+swift check-striped-runner.swift "$swift_package/.build/release/PrimeSieveSwift"
+```
 
 The [phase tools](phase-split/README.md) derive diagnostics from the canonical source. The historical `PhaseSieve.swift` remains an independent full-buffer reference. See [Linux validation](linux-docker/README.md) for the native Linux checks of the solution folder's Docker image, which runs all three Swift entries.
 

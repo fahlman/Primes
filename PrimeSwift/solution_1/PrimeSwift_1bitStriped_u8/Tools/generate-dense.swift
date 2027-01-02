@@ -35,10 +35,12 @@ struct Handler {
     var name: String { "\(kind.rawValue) \(width)" }
     var label: String { "\(width)-bit \(factors)" }
     var boundToken: String { "{{\(stem.uppercased())_DISPATCH_UPPER_BOUND}}" }
+    var widthToken: String { "{{\(stem.uppercased())_CHUNK_BITS}}" }
+    var schedule: String { ".\(stem.lowercased())" }
     var upperBound: String { String(factors.upperBound + 1) }
 
     var dispatch: String {
-        "markDenseMultiples(of: p, from: square, chunkBits: \(width), descending: descending) { mark\(stem)Groups(of: p, $0) }"
+        "markDenseMultiples(of: p, from: square, using: \(schedule), descending: descending)"
     }
 
     /// Every phase emitted for a handler covers its whole range, including composites.
@@ -222,6 +224,12 @@ func validateDispatch(_ code: String) throws {
             }
     """
     try requireOnce(spacedDispatch, in: code, label: "arm64 spaced dispatch")
+    for handler in handlers {
+        try requireOnce("case \(handler.schedule): return \(handler.widthToken)\n",
+                        in: code, label: "\(handler.name) chunk width")
+        try requireOnce("case \(handler.schedule): mark\(handler.stem)Groups(of: p, sweep)\n",
+                        in: code, label: "\(handler.name) group selection")
+    }
     // The last of a start's chunks ends before the (chunkBits - 1)th multiple after p².
     let startDispatch = """
             if bit + (chunkBits - 1) * p < bitEnd && p < {{START_UPPER_BOUND}} {
@@ -268,11 +276,10 @@ func render(_ template: String, blocks: [GeneratedBlock]) throws -> String {
     try validateDispatch(code)
     try validateHelpers(code)
 
-    // Resolve cutoffs on the small template before inserting thousands of lines.
+    // Resolve widths and cutoffs before inserting thousands of lines.
     var source = template
-    let cutoffs = handlers.map { ($0.boundToken, $0.upperBound) }
-        + [("{{START_UPPER_BOUND}}", vector.upperBound)]
-    for (token, value) in cutoffs {
+    let parameters = handlers.flatMap { [($0.boundToken, $0.upperBound), ($0.widthToken, String($0.width))] }
+    for (token, value) in parameters + [("{{START_UPPER_BOUND}}", vector.upperBound)] {
         let range = try requireOnce(token, in: source, label: token)
         source.replaceSubrange(range, with: value)
     }

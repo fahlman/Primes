@@ -1,5 +1,7 @@
-/// An odd-only Eratosthenes sieve with byte-striped composite marking.
-/// Every instance owns a freshly allocated sieve; no sieve state is cached.
+// Source template: Tools/PrimeSieve.swift.in. Regenerate with Tools/generate-dense.swift.
+//
+// Each pass owns a fresh odd-only Eratosthenes sieve. Bit i represents 2i + 3,
+// so the next odd multiple of p is p bits away. A set bit means composite.
 final class PrimeSieve {
     private let limit: Int
     private let oddCount: Int
@@ -27,10 +29,12 @@ final class PrimeSieve {
         self.limit = limit
         oddCount = layout.oddCount
         byteCount = layout.byteCount
-        // Aligned to a cache line, so that no chunk straddles two.
+        // Empty sieves expose zero bytes but still need a valid allocation.
+        // At 64-byte alignment every full chunk fits in one 64-byte cache line.
+        let capacity = max(1, byteCount)
         storage = UnsafeMutableRawPointer
-            .allocate(byteCount: max(1, byteCount), alignment: 64)
-            .bindMemory(to: UInt8.self, capacity: max(1, byteCount))
+            .allocate(byteCount: capacity, alignment: 64)
+            .bindMemory(to: UInt8.self, capacity: capacity)
         storage.initialize(repeating: 0, count: byteCount)
     }
 
@@ -48,16 +52,14 @@ final class PrimeSieve {
         while square < oddCount {
             let candidate = (p - 3) / 2
             if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {
-                // Mark every multiple of p before looking for the next factor. The
-                // sieve is larger than most L1 data caches, so every second factor
-                // is marked from the end down: it starts on the bytes the previous
-                // factor marked last, which are still in the cache.
+                // Finish one factor at a time. Reverse alternate sweeps to reuse
+                // the cache lines most recently touched by the previous factor.
                 if p < {{WIDE_DISPATCH_UPPER_BOUND}} {
-                    markDenseMultiples(of: p, from: square, chunkBits: 256, descending: descending) { markWideGroups(of: p, $0) }
+                    markDenseMultiples(of: p, from: square, using: .wide, descending: descending)
                 } else if p < {{WORD_DISPATCH_UPPER_BOUND}} {
-                    markDenseMultiples(of: p, from: square, chunkBits: 64, descending: descending) { markWordGroups(of: p, $0) }
+                    markDenseMultiples(of: p, from: square, using: .word, descending: descending)
                 } else if p < {{VECTOR_DISPATCH_UPPER_BOUND}} {
-                    markDenseMultiples(of: p, from: square, chunkBits: 128, descending: descending) { markVectorGroups(of: p, $0) }
+                    markDenseMultiples(of: p, from: square, using: .vector, descending: descending)
                 } else {
                     markSparseMultiples(of: p, from: square, descending: descending)
                 }
@@ -94,14 +96,12 @@ final class PrimeSieve {
     }
 
     #if arch(arm64)
-    /// Single marks for odd factors above 111, which leave at most one multiple in
-    /// each 64-bit word. Each multiple sets its own bit in its own word, because
-    /// arm64 processors store whole words faster than single bytes. Marking runs to
-    /// the end of the last byte, so it can set padding bits past the last candidate;
-    /// enumeration ignores them.
+    /// On arm64, updating 64-bit words measured faster than updating bytes.
+    /// Beyond the generated range each group marks four distinct full words.
+    /// Only single-byte marks can touch the partial word at the end.
     private func markSparseMultiples(of p: Int, from square: Int, descending: Bool) {
         if p < {{SPACED_DISPATCH_UPPER_BOUND}} {
-            markDenseMultiples(of: p, from: square, chunkBits: 64, descending: descending) { markSpacedGroups(of: p, $0) }
+            markDenseMultiples(of: p, from: square, using: .spaced, descending: descending)
             return
         }
 
@@ -119,10 +119,10 @@ final class PrimeSieve {
         let stop = descending ? first - length : tail
         let step = descending ? -length : length
         while bit != stop {
-            markWord(containing: bit &+ 3 &* p)
-            markWord(containing: bit &+ 2 &* p)
-            markWord(containing: bit &+ p)
-            markWord(containing: bit)
+            markSparseWord(containing: bit &+ 3 &* p)
+            markSparseWord(containing: bit &+ 2 &* p)
+            markSparseWord(containing: bit &+ p)
+            markSparseWord(containing: bit)
             bit &+= step
         }
 
@@ -131,16 +131,15 @@ final class PrimeSieve {
 
     /// Marks one multiple through the 64-bit word that holds it.
     @inline(__always)
-    private func markWord(containing bit: Int) {
+    private func markSparseWord(containing bit: Int) {
         let bytes = UnsafeMutableRawPointer(storage)
-        let offset = (bit >> 6) &<< 3
-        let value = UInt64(littleEndian: bytes.load(fromByteOffset: offset, as: UInt64.self))
+        let wordOffset = (bit >> 6) &<< 3
+        let value = UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: wordOffset, as: UInt64.self))
         let marked = value | 1 &<< UInt64(truncatingIfNeeded: bit)
-        bytes.storeBytes(of: marked.littleEndian, toByteOffset: offset, as: UInt64.self)
+        bytes.storeBytes(of: marked.littleEndian, toByteOffset: wordOffset, as: UInt64.self)
     }
     #else
-    /// Byte marking for odd factors above 111, which leave at most one multiple in
-    /// each 64-bit word. Eight consecutive multiples fall on all eight bit offsets
+    /// Eight consecutive multiples fall on all eight bit offsets
     /// within a byte, and their byte offsets repeat every p bytes, so one loop marks
     /// a group of eight per iteration, each with its own single-bit mask. The first
     /// multiple, p², falls at bit offset 7 when p ≡ 1 or 7 (mod 8) and at 3 when
@@ -218,22 +217,40 @@ final class PrimeSieve {
     }
     #endif
 
-    /// Marking in generated groups, by chunks of 64, 128 or 256 bits: for every odd
-    /// factor up to 111, and on arm64 up to 255. `markGroups` marks the whole groups.
-    /// Called only after the ordinary runtime candidate-bit test. Every odd value in
-    /// each range has a case, so no primality is assumed, and no prime list or
-    /// composite pattern is encoded: each generated case supplies bit offsets.
+    /// The call site selects one schedule. Its chunk size determines which addresses
+    /// are safe for that schedule, so callers cannot supply a width independently.
+    private enum Schedule {
+        case wide, word, vector
+        #if arch(arm64)
+        case spaced
+        #endif
+
+        var chunkBits: Int {
+            switch self {
+            case .wide: return {{WIDE_CHUNK_BITS}}
+            case .word: return {{WORD_CHUNK_BITS}}
+            case .vector: return {{VECTOR_CHUNK_BITS}}
+            #if arch(arm64)
+            case .spaced: return {{SPACED_CHUNK_BITS}}
+            #endif
+            }
+        }
+    }
+
+    /// A complete group spans p chunks. First mark up to the next aligned multiple,
+    /// then sweep whole groups in the requested direction and handle the remainder.
     @inline(__always)
     private func markDenseMultiples(
-        of p: Int, from square: Int, chunkBits: Int, descending: Bool, markGroups: (Sweep) -> Void
+        of p: Int, from square: Int, using schedule: Schedule, descending: Bool
     ) {
+        let chunkBits = schedule.chunkBits
         // Factors above 64 mark through the entire last allocated byte, including
         // padding (for example 1,000,001 is marked by factor 101).
         let bitEnd = p < 64 ? oddCount : byteCount << 3
 
-        // Odd p is coprime to the chunk size, so one of the first `chunkBits`
-        // multiples falls on a chunk boundary. Mark those before it individually: in
-        // their chunks for factors up to 111, if all of those chunks are in the sieve.
+        // Odd p is coprime to the chunk size. At least one of the first
+        // chunkBits multiples is aligned, so the bound below guarantees every
+        // chunk touched by a generated start fits. Spaced groups start singly.
         var bit = square
         if bit + (chunkBits - 1) * p < bitEnd && p < {{START_UPPER_BOUND}} {
             bit = chunkBits == 256 ? markWideStart(of: p) : chunkBits == 64 ? markWordStart(of: p) : markVectorStart(of: p)
@@ -253,12 +270,18 @@ final class PrimeSieve {
         let tail = bit + groups * chunkBits * p
 
         if descending { markTail() }
-        markGroups(sweep)
+        switch schedule {
+        case .wide: markWideGroups(of: p, sweep)
+        case .word: markWordGroups(of: p, sweep)
+        case .vector: markVectorGroups(of: p, sweep)
+        #if arch(arm64)
+        case .spaced: markSpacedGroups(of: p, sweep)
+        #endif
+        }
         if !descending { markTail() }
 
-        /// Marks the multiples after the last group. For factors up to 31, the whole
-        /// chunks among them are marked as in a group, except on arm64, where that is
-        /// slower than single marks.
+        /// Only the wide schedule benefits from finishing in whole chunks,
+        /// and only outside arm64. The final incomplete chunk always uses singles.
         @inline(__always)
         func markTail() {
             #if arch(arm64)
@@ -326,9 +349,8 @@ final class PrimeSieve {
     }
 
     #if arch(arm64)
-    /// For odd factors from 113 through 255, which leave at most one multiple in each
-    /// 64-bit word. Each markSpacedWord call marks one of the group's 64 multiples,
-    /// given its word and its bit in that word.
+    /// The stride exceeds one word. Emit calls for the words containing a
+    /// multiple, skipping the gaps.
     private func markSpacedGroups(of p: Int, _ sweep: Sweep) {
         let bytes = UnsafeMutableRawPointer(storage)
         var offset = sweep.start

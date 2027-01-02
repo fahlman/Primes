@@ -396,6 +396,8 @@ final class GeneratorChecks {
             // These cases exercise the stricter source guards.
             try rejectMarkers(source + "        // BEGIN GENERATED EXTRA\n", name: "unexpected-marker")
             for (name, corrupted) in [
+                ("wrong-schedule-width", try replacingOnce(template, "case .wide: return {{WIDE_CHUNK_BITS}}", "case .wide: return 64")),
+                ("wrong-schedule", try replacingOnce(template, "using: .word,", "using: .wide,")),
                 ("wrong-first-direction", try replacingOnce(template, "var descending = false", "var descending = true")),
                 ("wrong-square-origin", try replacingOnce(template, "var square = 3", "var square = 9")),
                 ("wrong-candidate-test", try replacingOnce(template, "(candidate & 7)) == 0", "(candidate & 7)) != 0")),
