@@ -21,7 +21,7 @@ precondition(code.components(separatedBy: "|").count - 1 == 12)
 let candidate = "if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {"
 replace(candidate, with: candidate + "\n                trace.begin(p)\n                traced = UnsafeMutableRawPointer(storage)")
 let single = "storage[bit >> 3] |= UInt8(1) << (bit & 7)"
-replace(single, with: "trace.mark(bit); " + single, count: 2)
+replace(single, with: "trace.mark(bit); " + single)
 
 // Use the actual byte index and mask, including each of the eight sparse lanes.
 for lane in 0..<8 {
