@@ -1,12 +1,16 @@
-# Runs inside swift:6.4.4 on arm64: how the code for the two versions differs.
+# Runs inside swift:6.4.4: which step of the partial-sweep check is slow. Each has a time limit.
 set -u
-P=PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8; X=experiment/integer-generics
-echo 'let s = PrimeSieve(limit: 1_000_000); s.runSieve(); print(s.primes().count)' > /tmp/main.swift
-one() { mkdir -p /tmp/$1; cp $2 /tmp/$1/PrimeSieve.swift; cp /tmp/main.swift /tmp/$1/
-  swiftc -O -whole-module-optimization -target-cpu native /tmp/$1/*.swift -o /tmp/$1/a && objdump -d --no-show-raw-insn /tmp/$1/a > /tmp/$1/raw
-  awk '/^[0-9a-f]+ <.*>:$/ { on=/PrimeSieve/; next } on && NF > 1 { c[$2]++ } END { for (k in c) print k, c[k] }' /tmp/$1/raw | sort > /tmp/$1/ops; }
-one merged $P/Sources/PrimeSieveSwift/PrimeSieve.swift & one best $X/best.swift & wait
-echo "instruction merged best"; join -a1 -a2 -e0 -o 0,1.2,2.2 /tmp/merged/ops /tmp/best/ops | sort -k2nr | head -45
-loop() { awk -v k="$2" '/^[0-9a-f]+ <.*>:$/ { on=/PrimeSieve/ } on { l[++n]=$0; if (index($0, k)) { hit=n } } END { for (i=hit-70;i<=hit+14;i++) print l[i] }' /tmp/$1/raw; }
-# p = 113: its group is 904 bytes; p = 37: 296 bytes.
-for v in merged best; do echo "== $v, step 296"; loop $v ", #0x128" | cut -c1-90 | tail -84; done
+X=experiment/integer-generics; mkdir /tmp/c; cp -a PrimeSwift fork /tmp/c/
+package=/tmp/c/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+sieve=$package/Sources/PrimeSieveSwift/PrimeSieve.swift; cp $X/$1.swift $sieve
+step() { n=$1; shift; s=$SECONDS; timeout 120 "$@" > /tmp/log-$n 2>&1; c=$?; echo "step $n: exit $c after $((SECONDS - s)) s: $(tail -1 /tmp/log-$n | cut -c1-150)"; }
+cd /tmp/c/fork/swift; git -C /tmp/c init -q; touch /tmp/primes-timing.lock; mkdir -p .build
+step build-current sh phase-split/build-current.sh .build/phase
+ls .build/phase .build/phase/inputs
+step check .build/phase/phase-current --check
+files="$sieve .build/phase/inputs/CurrentPhaseSieve.swift .build/phase/inputs/CurrentPhaseIdentity.swift phase-split/PhaseSourceGuard.swift phase-split/PhaseSieve.swift phase-split/CurrentPhaseVerify.swift"
+step release swiftc -O -whole-module-optimization -target-cpu native $files -o /tmp/r &
+step asan swiftc -O -sanitize=address $files -o /tmp/a & wait
+step release-wmo-only swiftc -O -whole-module-optimization $files -o /tmp/w
+[ -x /tmp/r ] && step run-release /tmp/r
+[ -x /tmp/a ] && ASAN_OPTIONS=detect_leaks=0 step run-asan /tmp/a
