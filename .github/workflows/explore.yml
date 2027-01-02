@@ -25,6 +25,7 @@ jobs:
         with:
           sparse-checkout: |
             PrimeSwift/solution_1
+            fork/swift
             experiment
           persist-credentials: false
       - run: |
