@@ -4,6 +4,55 @@ The adopted sieve is [PrimeSieve.swift](../../PrimeSwift/solution_1/PrimeSwift_1
 
 The package owns its editable template and generator in `Tools`, and compiles the generated sieve directly. Its `Verify.swift` is the canonical correctness check. There is one copy of the sieve, observer, template and verifier.
 
+## Changing the striped sieve
+
+Start in [the template](../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in).
+It owns allocation, factor discovery, the order of marking, and the code that reads
+and writes each chunk. Bit `i` represents `2i + 3`. For each unmarked odd candidate
+`p`, marking starts at bit `(p² - 3) / 2` and advances by `p` bits. Finish that
+factor before testing the next candidate. Alternating the direction of whole
+groups lets each sweep start near data the previous one just touched.
+
+The [generator](../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/generate-dense.swift)
+owns the factor ranges, cutoffs and calls within each generated switch. It emits
+cases for every odd candidate, including composites. A group of `p` chunks of
+width `w` bits covers `w` marks. The next group starts `p × w` bits later,
+so the first mark has exactly the same offset. This is why one schedule
+can repeat without a stored bitmap.
+
+| Factors | Whole groups | Before the first aligned group | After the last group |
+| --- | --- | --- | --- |
+| 3–31 | 256-bit chunks | Generated start | Generated whole chunks except on arm64, then single marks |
+| 33–63 | 64-bit chunks | Generated start | Single marks |
+| 65–111 | 128-bit chunks | Generated start | Single marks |
+| 113–255 on arm64 | Only the 64-bit words with a mark | Single marks | Single marks |
+
+If a generated start might extend beyond the buffer, the template marks one
+multiple at a time until alignment or the end. Larger factors use the sparse
+loops. Those loops group four word updates on arm64 and eight byte updates on
+x86-64. The [width and sweep comparisons](https://github.com/fahlman/Primes/pull/74)
+and [edge comparisons](https://github.com/fahlman/Primes/pull/77) explain these choices.
+
+After editing, use the lock and working directory below. Run the generator with
+`--write` in place of `--check` to replace the **entire** committed sieve, then
+run both generator checks. Review the rendered diff alongside its inputs.
+The fork check expands starts and groups into bit positions, compares tails
+with their whole groups and tries invalid inputs on disposable files. For changed sieve
+code, also run the [complete-list checks](../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/Verify.swift)
+and [phase checks](phase-split/README.md). A change to the factor loop can affect
+both the generator's dispatch checks and the phase tool's cutoff substitution.
+
+Two details matter when changing the template or runner.
+
+- Keep each chunk width paired with its group function. The generator checks
+  each call against the schedule before writing. On arm64, `markWord(containing:)`
+  marks one sparse bit. The dense `markWord` overload takes a group, word index,
+  first offset and stride, and can mark several bits.
+- In [the runner](../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/main.swift),
+  each thread is the sole writer of one `Worker`. The caller reads the results
+  only after every worker leaves the dispatch group. The class itself provides
+  no synchronization. Keep that ownership boundary if changing thread handling.
+
 ## Build and verify
 
 Use the newest Swift release. Acquire `/tmp/primes-timing.lock` before compiling, testing or benchmarking. From this directory:
