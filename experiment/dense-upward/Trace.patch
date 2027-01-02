@@ -1,0 +1,10 @@
+--- a/fork/swift/phase-split/GenerateMarkTrace.swift
++++ b/fork/swift/phase-split/GenerateMarkTrace.swift
+@@ -19,1 +19,6 @@
+-// Only the hand-written helpers perform ORs. A new marking site needs a hook.
++// Check the diagnostic allocation contract only in this untimed copy.
++let alignment = code.contains("alignment: 4096)") ? 4096 : 64
++let initialize = "storage.initialize(repeating: 0, count: byteCount)"
++replace(initialize, with: "precondition(Int(bitPattern: storage) % \(alignment) == 0); " + initialize)
++
++// Only the hand-written helpers perform ORs. A new marking site needs a hook.

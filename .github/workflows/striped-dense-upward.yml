@@ -1,0 +1,245 @@
+name: Compare upward dense schedules and alignment
+# The Actions shell orchestrates Git, Docker and artifact capture. The timed code,
+# source generation, order instrumentation and reference checks all run in Swift.
+on:
+  push:
+    branches: [codex/swift-isolate]
+    paths: [.github/workflows/striped-dense-upward.yml]
+permissions:
+  contents: read
+env:
+  BASE: 8f2fb7544c112906b64b6f130dcb19bfe437dd50
+  PACKAGE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+  SIEVE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/PrimeSieve.swift
+  IMAGE: swift:6.4.4
+
+jobs:
+  verify:
+    name: Check ascending variant ${{ matrix.variant }}
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [A, B, C, D, E]
+    outputs:
+      manifest_A: ${{ steps.sources.outputs.manifest_A }}
+      manifest_B: ${{ steps.sources.outputs.manifest_B }}
+      manifest_C: ${{ steps.sources.outputs.manifest_C }}
+      manifest_D: ${{ steps.sources.outputs.manifest_D }}
+      manifest_E: ${{ steps.sources.outputs.manifest_E }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: changes
+          sparse-checkout: experiment/dense-upward
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.BASE }}
+          path: source
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+          persist-credentials: false
+      - name: Prepare and fingerprint the exact sources
+        id: sources
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          test "$(uname -m)" = x86_64
+          test "$(git -C changes rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source rev-parse HEAD)" = "$BASE"
+          test "$(git -C source rev-parse HEAD:PrimeSwift/solution_1)" = c35ca784f4825d214b954641769c4dbecfd645c8
+          echo "90e60f1ca7485d6d729e06adb1b2a53cca13540484c22b65cad048a22167a699  source/$SIEVE" | sha256sum -c -
+          sha256sum changes/experiment/dense-upward/*.patch | tee evidence/patches.sha256
+          for v in A B C D E; do
+            mkdir -p "$v/PrimeSwift"
+            cp -a source/PrimeSwift/solution_1 "$v/PrimeSwift/"
+            if [ "$v" != A ]; then
+              git apply --unidiff-zero --directory="$v" "changes/experiment/dense-upward/$v.patch"
+            fi
+          done
+          docker pull "$IMAGE"
+          docker run --rm --network none -i -v "$PWD:/w" -w /w -e SIEVE -e PACKAGE "$IMAGE" bash -seu <<'RENDER'
+          swift --version
+          for v in A B C D E; do
+            tool="$v/$PACKAGE/Tools/generate-dense.swift"
+            if [ "$v" != A ]; then swift "$tool" --write "$v/$SIEVE"; fi
+            swift "$tool" --check "$v/$SIEVE"
+          done
+          RENDER
+          for v in A B C D E; do
+            diff -qr --exclude=PrimeSieve.swift --exclude=PrimeSieve.swift.in --exclude=generate-dense.swift source/PrimeSwift/solution_1 "$v/PrimeSwift/solution_1"
+            sha256sum "$v/PrimeSwift/solution_1/Dockerfile" "$v/$PACKAGE"/Package.{swift,resolved} "$v/$PACKAGE"/Sources/*/*.swift "$v/$PACKAGE"/Tools/{PrimeSieve.swift.in,generate-dense.swift} >> evidence/inputs.sha256
+          done
+          test "$(sha256sum {A,B,C,D,E}/"$SIEVE" | cut -d' ' -f1 | sort -u | wc -l)" -eq 5
+          cat evidence/inputs.sha256
+          echo "manifest_${{ matrix.variant }}=$(sha256sum evidence/inputs.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Verify complete output, memory safety and individual mark order
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          git apply --unidiff-zero --directory=source changes/experiment/dense-upward/Trace.patch
+          docker run --rm -i --network none -v "$PWD:/w:ro" -w /w -e SIEVE -e PACKAGE "$IMAGE" bash -seu <<'CHECK' | tee evidence/checks.txt
+          phase=source/fork/swift/phase-split
+          for v in ${{ matrix.variant }}; do
+            echo "Checking $v"
+            mkdir "/tmp/$v"
+            swift "$phase/GenerateMarkTrace.swift" "$v/$SIEVE" "/tmp/$v/main.swift"
+            swiftc -O -whole-module-optimization "/tmp/$v/main.swift" -o "/tmp/$v/trace"
+            "/tmp/$v/trace"
+            for mode in asan native; do
+              flags="-O -sanitize=address"
+              if [ "$mode" = native ]; then flags="-O -whole-module-optimization -target-cpu native"; fi
+              echo "Checking $v $mode"
+              swiftc $flags "$v/$SIEVE" "$v/$PACKAGE/Tools/Verify.swift" -o "/tmp/$v/lists" & p1=$!
+              swiftc $flags "$v/$SIEVE" "$phase/PhaseSieve.swift" "$phase/PhaseVerify.swift" -o "/tmp/$v/flags" & p2=$!
+              wait "$p1"; wait "$p2"
+              "/tmp/$v/lists" & p1=$!
+              "/tmp/$v/flags" & p2=$!
+              wait "$p1"; wait "$p2"
+            done
+          done
+          CHECK
+          sha256sum -c evidence/inputs.sha256
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: dense-checks-${{ matrix.variant }}
+          path: evidence
+          if-no-files-found: error
+
+  timing:
+    name: Single worker on ${{ matrix.runner }}
+    needs: verify
+    if: github.repository == 'fahlman/Primes' && needs.verify.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [x86-a, x86-b, x86-c, x86-d, x86-e, x86-f, x86-g, x86-h, x86-i, x86-j, x86-k, x86-l]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: changes
+          sparse-checkout: experiment/dense-upward
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.BASE }}
+          path: source
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            fork/swift/phase-split
+          persist-credentials: false
+      - name: Prepare and fingerprint the exact sources
+        id: sources
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          mkdir evidence
+          lscpu | tee evidence/cpu.txt
+          test "$(uname -m)" = x86_64
+          test "$(git -C changes rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source rev-parse HEAD)" = "$BASE"
+          test "$(git -C source rev-parse HEAD:PrimeSwift/solution_1)" = c35ca784f4825d214b954641769c4dbecfd645c8
+          echo "90e60f1ca7485d6d729e06adb1b2a53cca13540484c22b65cad048a22167a699  source/$SIEVE" | sha256sum -c -
+          sha256sum changes/experiment/dense-upward/*.patch | tee evidence/patches.sha256
+          for v in A B C D E; do
+            mkdir -p "$v/PrimeSwift"
+            cp -a source/PrimeSwift/solution_1 "$v/PrimeSwift/"
+            if [ "$v" != A ]; then
+              git apply --unidiff-zero --directory="$v" "changes/experiment/dense-upward/$v.patch"
+            fi
+          done
+          docker pull "$IMAGE"
+          docker run --rm --network none -i -v "$PWD:/w" -w /w -e SIEVE -e PACKAGE "$IMAGE" bash -seu <<'RENDER'
+          swift --version
+          for v in A B C D E; do
+            tool="$v/$PACKAGE/Tools/generate-dense.swift"
+            if [ "$v" != A ]; then swift "$tool" --write "$v/$SIEVE"; fi
+            swift "$tool" --check "$v/$SIEVE"
+          done
+          RENDER
+          for v in A B C D E; do
+            diff -qr --exclude=PrimeSieve.swift --exclude=PrimeSieve.swift.in --exclude=generate-dense.swift source/PrimeSwift/solution_1 "$v/PrimeSwift/solution_1"
+            sha256sum "$v/PrimeSwift/solution_1/Dockerfile" "$v/$PACKAGE"/Package.{swift,resolved} "$v/$PACKAGE"/Sources/*/*.swift "$v/$PACKAGE"/Tools/{PrimeSieve.swift.in,generate-dense.swift} >> evidence/inputs.sha256
+          done
+          test "$(sha256sum {A,B,C,D,E}/"$SIEVE" | cut -d' ' -f1 | sort -u | wc -l)" -eq 5
+          cat evidence/inputs.sha256
+          echo "manifest=$(sha256sum evidence/inputs.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Match verified inputs and compile before timing
+        env:
+          VERIFIED_A: ${{ needs.verify.outputs.manifest_A }}
+          VERIFIED_B: ${{ needs.verify.outputs.manifest_B }}
+          VERIFIED_C: ${{ needs.verify.outputs.manifest_C }}
+          VERIFIED_D: ${{ needs.verify.outputs.manifest_D }}
+          VERIFIED_E: ${{ needs.verify.outputs.manifest_E }}
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          for v in A B C D E; do
+            key="VERIFIED_$v"
+            echo "${!key}  evidence/inputs.sha256" | sha256sum -c -
+          done
+          docker pull "$IMAGE-slim"
+          docker image inspect "$IMAGE" "$IMAGE-slim" --format '{{json .RepoDigests}}' | tee evidence/images.txt
+          for v in A B C D E; do
+            docker run --rm -v "$PWD/$v/PrimeSwift/solution_1:/opt/app" -w /opt/app "$IMAGE" \
+              swift build -v --configuration release -Xswiftc -O -Xswiftc -whole-module-optimization \
+              -Xswiftc -target-cpu -Xswiftc native --package-path PrimeSwift_1bitStriped_u8 \
+              > "evidence/$v.build" 2>&1 || { tail -60 "evidence/$v.build"; exit 1; }
+            exe="$v/$PACKAGE/.build/release/PrimeSieveSwift"
+            sha256sum "$exe" >> evidence/binaries.sha256
+            nm -nS --defined-only "$exe" | grep -E 'PrimeSieveSwift|BenchmarkObserver| main$' > "evidence/$v.symbols"
+            objdump -d --no-show-raw-insn "$exe" | sed -n -E '/^[[:xdigit:]]+ <(.*PrimeSieveSwift.*|.*BenchmarkObserver.*|main)>:/,/^$/p' > "evidence/$v.asm"
+            test -s "evidence/$v.asm"
+          done
+          cat evidence/binaries.sha256
+          sha256sum -c evidence/inputs.sha256
+          sha256sum -c evidence/binaries.sha256
+          docker run --rm --network none -v "$PWD:/w:ro" -w /w -e PACKAGE "$IMAGE-slim" sh -ec '
+            for v in A B C D E; do
+              output=$("$v/$PACKAGE/.build/release/PrimeSieveSwift" --time 0 2>&1) || { echo "$output"; exit 1; }
+              echo "single $v $output"
+              echo "$output" | grep -Eq "^Passes: 1, Time: [0-9.e+-]+, Avg: [0-9.e+-]+, Threads: 1, Limit: 1000000, Count: 78498, Valid: true, Checksum: 72$"
+              echo "$output" | grep -Eq "^yellowcub_fahlman_striped_UInt8;1;[0-9.e+-]+;1;algorithm=base,faithful=yes,bits=1$"
+            done' | tee evidence/single.txt
+      - name: Balanced one-worker comparison
+        run: |
+          set -euo pipefail
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          docker run --rm --network none -v "$PWD:/w:ro" -w /w -e PACKAGE "$IMAGE-slim" sh -ec '
+            round=0
+            for order in "A B E C D" "B C A D E" "C D B E A" "D E C A B" "E A D B C" "D C E B A" "E D A C B" "A E B D C" "B A C E D" "C B D A E"; do
+              round=$((round + 1))
+              for v in $order; do
+                output=$("$v/$PACKAGE/.build/release/PrimeSieveSwift" 2>&1) || { echo "$output"; exit 1; }
+                echo "round=$round variant=$v :: $(printf "%s" "$output" | tr "\n" " ")"
+                test "$(echo "$output" | wc -l)" -eq 2
+                echo "$output" | grep -Eq "^Passes: [1-9][0-9]*, Time: [0-9.]+, Avg: [0-9.e+-]+, Threads: 1, Limit: 1000000, Count: 78498, Valid: true, Checksum: [0-9]+$"
+                echo "$output" | grep -Eq "^yellowcub_fahlman_striped_UInt8;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=1$"
+              done
+            done' | tee evidence/runs.txt
+          test "$(wc -l < evidence/runs.txt)" -eq 50
+          sha256sum -c evidence/binaries.sha256
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: dense-${{ matrix.runner }}
+          path: evidence
+          if-no-files-found: error

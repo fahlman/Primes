@@ -1,0 +1,11 @@
+--- a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in
++++ b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in
+@@ -33,4 +33,4 @@
+-        // At 64-byte alignment every full chunk fits in one 64-byte cache line.
+-        let capacity = max(1, byteCount)
+-        storage = UnsafeMutableRawPointer
+-            .allocate(byteCount: capacity, alignment: 64)
++        // At 4096-byte alignment every full chunk fits in one 64-byte cache line.
++        let capacity = max(1, byteCount)
++        storage = UnsafeMutableRawPointer
++            .allocate(byteCount: capacity, alignment: 4096)

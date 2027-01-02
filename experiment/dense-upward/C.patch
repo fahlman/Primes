@@ -1,0 +1,15 @@
+--- a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/generate-dense.swift
++++ b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/generate-dense.swift
+@@ -126,6 +126,6 @@
+-let wide = Handler(kind: .dense, stem: "Wide", width: 256, factors: 3...31,
+-                   helper: "markWideWord", diagnostic: "Wide-dense",
+-                   contract: ["let offset = chunk * 32",
+-                              "loadUnaligned(fromByteOffset: offset, as: SIMD4<UInt64>.self)",
+-                              "toByteOffset: offset, as: SIMD4<UInt64>.self)"])
+-let word = Handler(kind: .dense, stem: "Word", width: 64, factors: 33...63,
++let wide = Handler(kind: .dense, stem: "Wide", width: 256, factors: 3...47,
++                   helper: "markWideWord", diagnostic: "Wide-dense",
++                   contract: ["let offset = chunk * 32",
++                              "loadUnaligned(fromByteOffset: offset, as: SIMD4<UInt64>.self)",
++                              "toByteOffset: offset, as: SIMD4<UInt64>.self)"])
++let word = Handler(kind: .dense, stem: "Word", width: 64, factors: 49...63,
