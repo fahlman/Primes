@@ -1,7 +1,8 @@
-import Builtin
-
 // Each pass owns a fresh odd-only Eratosthenes sieve. Bit i represents 2i + 3,
 // so the next odd multiple of p is p bits away. A set bit means composite.
+// `Builtin` has the OR of a whole vector, which Swift's own `|` does one lane at a time.
+import Builtin
+
 final class PrimeSieve {
     private let limit: Int
     private let oddCount: Int
@@ -97,31 +98,31 @@ final class PrimeSieve {
         case 59: Middle<59>.mark(storage, to: oddCount)
         case 61: Middle<61>.mark(storage, to: oddCount)
         case 63: Middle<63>.mark(storage, to: oddCount)
-        case 65: Large<65>.mark(storage, to: bits)
-        case 67: Large<67>.mark(storage, to: bits)
-        case 69: Large<69>.mark(storage, to: bits)
-        case 71: Large<71>.mark(storage, to: bits)
-        case 73: Large<73>.mark(storage, to: bits)
-        case 75: Large<75>.mark(storage, to: bits)
-        case 77: Large<77>.mark(storage, to: bits)
-        case 79: Large<79>.mark(storage, to: bits)
-        case 81: Large<81>.mark(storage, to: bits)
-        case 83: Large<83>.mark(storage, to: bits)
-        case 85: Large<85>.mark(storage, to: bits)
-        case 87: Large<87>.mark(storage, to: bits)
-        case 89: Large<89>.mark(storage, to: bits)
-        case 91: Large<91>.mark(storage, to: bits)
-        case 93: Large<93>.mark(storage, to: bits)
-        case 95: Large<95>.mark(storage, to: bits)
-        case 97: Large<97>.mark(storage, to: bits)
-        case 99: Large<99>.mark(storage, to: bits)
-        case 101: Large<101>.mark(storage, to: bits)
-        case 103: Large<103>.mark(storage, to: bits)
-        case 105: Large<105>.mark(storage, to: bits)
-        case 107: Large<107>.mark(storage, to: bits)
-        case 109: Large<109>.mark(storage, to: bits)
-        case 111: Large<111>.mark(storage, to: bits)
         #if arch(arm64)
+        case 65: Spaced<65>.mark(storage, to: bits)
+        case 67: Spaced<67>.mark(storage, to: bits)
+        case 69: Spaced<69>.mark(storage, to: bits)
+        case 71: Spaced<71>.mark(storage, to: bits)
+        case 73: Spaced<73>.mark(storage, to: bits)
+        case 75: Spaced<75>.mark(storage, to: bits)
+        case 77: Spaced<77>.mark(storage, to: bits)
+        case 79: Spaced<79>.mark(storage, to: bits)
+        case 81: Spaced<81>.mark(storage, to: bits)
+        case 83: Spaced<83>.mark(storage, to: bits)
+        case 85: Spaced<85>.mark(storage, to: bits)
+        case 87: Spaced<87>.mark(storage, to: bits)
+        case 89: Spaced<89>.mark(storage, to: bits)
+        case 91: Spaced<91>.mark(storage, to: bits)
+        case 93: Spaced<93>.mark(storage, to: bits)
+        case 95: Spaced<95>.mark(storage, to: bits)
+        case 97: Spaced<97>.mark(storage, to: bits)
+        case 99: Spaced<99>.mark(storage, to: bits)
+        case 101: Spaced<101>.mark(storage, to: bits)
+        case 103: Spaced<103>.mark(storage, to: bits)
+        case 105: Spaced<105>.mark(storage, to: bits)
+        case 107: Spaced<107>.mark(storage, to: bits)
+        case 109: Spaced<109>.mark(storage, to: bits)
+        case 111: Spaced<111>.mark(storage, to: bits)
         case 113: Spaced<113>.mark(storage, to: bits)
         case 115: Spaced<115>.mark(storage, to: bits)
         case 117: Spaced<117>.mark(storage, to: bits)
@@ -450,21 +451,233 @@ final class PrimeSieve {
         case 763: Spaced<763>.mark(storage, to: bits)
         case 765: Spaced<765>.mark(storage, to: bits)
         case 767: Spaced<767>.mark(storage, to: bits)
+        case 769: Spaced<769>.mark(storage, to: bits)
+        case 771: Spaced<771>.mark(storage, to: bits)
+        case 773: Spaced<773>.mark(storage, to: bits)
+        case 775: Spaced<775>.mark(storage, to: bits)
+        case 777: Spaced<777>.mark(storage, to: bits)
+        case 779: Spaced<779>.mark(storage, to: bits)
+        case 781: Spaced<781>.mark(storage, to: bits)
+        case 783: Spaced<783>.mark(storage, to: bits)
+        case 785: Spaced<785>.mark(storage, to: bits)
+        case 787: Spaced<787>.mark(storage, to: bits)
+        case 789: Spaced<789>.mark(storage, to: bits)
+        case 791: Spaced<791>.mark(storage, to: bits)
+        case 793: Spaced<793>.mark(storage, to: bits)
+        case 795: Spaced<795>.mark(storage, to: bits)
+        case 797: Spaced<797>.mark(storage, to: bits)
+        case 799: Spaced<799>.mark(storage, to: bits)
+        case 801: Spaced<801>.mark(storage, to: bits)
+        case 803: Spaced<803>.mark(storage, to: bits)
+        case 805: Spaced<805>.mark(storage, to: bits)
+        case 807: Spaced<807>.mark(storage, to: bits)
+        case 809: Spaced<809>.mark(storage, to: bits)
+        case 811: Spaced<811>.mark(storage, to: bits)
+        case 813: Spaced<813>.mark(storage, to: bits)
+        case 815: Spaced<815>.mark(storage, to: bits)
+        case 817: Spaced<817>.mark(storage, to: bits)
+        case 819: Spaced<819>.mark(storage, to: bits)
+        case 821: Spaced<821>.mark(storage, to: bits)
+        case 823: Spaced<823>.mark(storage, to: bits)
+        case 825: Spaced<825>.mark(storage, to: bits)
+        case 827: Spaced<827>.mark(storage, to: bits)
+        case 829: Spaced<829>.mark(storage, to: bits)
+        case 831: Spaced<831>.mark(storage, to: bits)
+        case 833: Spaced<833>.mark(storage, to: bits)
+        case 835: Spaced<835>.mark(storage, to: bits)
+        case 837: Spaced<837>.mark(storage, to: bits)
+        case 839: Spaced<839>.mark(storage, to: bits)
+        case 841: Spaced<841>.mark(storage, to: bits)
+        case 843: Spaced<843>.mark(storage, to: bits)
+        case 845: Spaced<845>.mark(storage, to: bits)
+        case 847: Spaced<847>.mark(storage, to: bits)
+        case 849: Spaced<849>.mark(storage, to: bits)
+        case 851: Spaced<851>.mark(storage, to: bits)
+        case 853: Spaced<853>.mark(storage, to: bits)
+        case 855: Spaced<855>.mark(storage, to: bits)
+        case 857: Spaced<857>.mark(storage, to: bits)
+        case 859: Spaced<859>.mark(storage, to: bits)
+        case 861: Spaced<861>.mark(storage, to: bits)
+        case 863: Spaced<863>.mark(storage, to: bits)
+        case 865: Spaced<865>.mark(storage, to: bits)
+        case 867: Spaced<867>.mark(storage, to: bits)
+        case 869: Spaced<869>.mark(storage, to: bits)
+        case 871: Spaced<871>.mark(storage, to: bits)
+        case 873: Spaced<873>.mark(storage, to: bits)
+        case 875: Spaced<875>.mark(storage, to: bits)
+        case 877: Spaced<877>.mark(storage, to: bits)
+        case 879: Spaced<879>.mark(storage, to: bits)
+        case 881: Spaced<881>.mark(storage, to: bits)
+        case 883: Spaced<883>.mark(storage, to: bits)
+        case 885: Spaced<885>.mark(storage, to: bits)
+        case 887: Spaced<887>.mark(storage, to: bits)
+        case 889: Spaced<889>.mark(storage, to: bits)
+        case 891: Spaced<891>.mark(storage, to: bits)
+        case 893: Spaced<893>.mark(storage, to: bits)
+        case 895: Spaced<895>.mark(storage, to: bits)
+        case 897: Spaced<897>.mark(storage, to: bits)
+        case 899: Spaced<899>.mark(storage, to: bits)
+        case 901: Spaced<901>.mark(storage, to: bits)
+        case 903: Spaced<903>.mark(storage, to: bits)
+        case 905: Spaced<905>.mark(storage, to: bits)
+        case 907: Spaced<907>.mark(storage, to: bits)
+        case 909: Spaced<909>.mark(storage, to: bits)
+        case 911: Spaced<911>.mark(storage, to: bits)
+        case 913: Spaced<913>.mark(storage, to: bits)
+        case 915: Spaced<915>.mark(storage, to: bits)
+        case 917: Spaced<917>.mark(storage, to: bits)
+        case 919: Spaced<919>.mark(storage, to: bits)
+        case 921: Spaced<921>.mark(storage, to: bits)
+        case 923: Spaced<923>.mark(storage, to: bits)
+        case 925: Spaced<925>.mark(storage, to: bits)
+        case 927: Spaced<927>.mark(storage, to: bits)
+        case 929: Spaced<929>.mark(storage, to: bits)
+        case 931: Spaced<931>.mark(storage, to: bits)
+        case 933: Spaced<933>.mark(storage, to: bits)
+        case 935: Spaced<935>.mark(storage, to: bits)
+        case 937: Spaced<937>.mark(storage, to: bits)
+        case 939: Spaced<939>.mark(storage, to: bits)
+        case 941: Spaced<941>.mark(storage, to: bits)
+        case 943: Spaced<943>.mark(storage, to: bits)
+        case 945: Spaced<945>.mark(storage, to: bits)
+        case 947: Spaced<947>.mark(storage, to: bits)
+        case 949: Spaced<949>.mark(storage, to: bits)
+        case 951: Spaced<951>.mark(storage, to: bits)
+        case 953: Spaced<953>.mark(storage, to: bits)
+        case 955: Spaced<955>.mark(storage, to: bits)
+        case 957: Spaced<957>.mark(storage, to: bits)
+        case 959: Spaced<959>.mark(storage, to: bits)
+        case 961: Spaced<961>.mark(storage, to: bits)
+        case 963: Spaced<963>.mark(storage, to: bits)
+        case 965: Spaced<965>.mark(storage, to: bits)
+        case 967: Spaced<967>.mark(storage, to: bits)
+        case 969: Spaced<969>.mark(storage, to: bits)
+        case 971: Spaced<971>.mark(storage, to: bits)
+        case 973: Spaced<973>.mark(storage, to: bits)
+        case 975: Spaced<975>.mark(storage, to: bits)
+        case 977: Spaced<977>.mark(storage, to: bits)
+        case 979: Spaced<979>.mark(storage, to: bits)
+        case 981: Spaced<981>.mark(storage, to: bits)
+        case 983: Spaced<983>.mark(storage, to: bits)
+        case 985: Spaced<985>.mark(storage, to: bits)
+        case 987: Spaced<987>.mark(storage, to: bits)
+        case 989: Spaced<989>.mark(storage, to: bits)
+        case 991: Spaced<991>.mark(storage, to: bits)
+        case 993: Spaced<993>.mark(storage, to: bits)
+        case 995: Spaced<995>.mark(storage, to: bits)
+        case 997: Spaced<997>.mark(storage, to: bits)
+        #else
+        case 65: Large<65>.mark(storage, to: bits)
+        case 67: Large<67>.mark(storage, to: bits)
+        case 69: Large<69>.mark(storage, to: bits)
+        case 71: Large<71>.mark(storage, to: bits)
+        case 73: Large<73>.mark(storage, to: bits)
+        case 75: Large<75>.mark(storage, to: bits)
+        case 77: Large<77>.mark(storage, to: bits)
+        case 79: Large<79>.mark(storage, to: bits)
+        case 81: Large<81>.mark(storage, to: bits)
+        case 83: Large<83>.mark(storage, to: bits)
+        case 85: Large<85>.mark(storage, to: bits)
+        case 87: Large<87>.mark(storage, to: bits)
+        case 89: Large<89>.mark(storage, to: bits)
+        case 91: Large<91>.mark(storage, to: bits)
+        case 93: Large<93>.mark(storage, to: bits)
+        case 95: Large<95>.mark(storage, to: bits)
+        case 97: Large<97>.mark(storage, to: bits)
+        case 99: Large<99>.mark(storage, to: bits)
+        case 101: Large<101>.mark(storage, to: bits)
+        case 103: Large<103>.mark(storage, to: bits)
+        case 105: Large<105>.mark(storage, to: bits)
+        case 107: Large<107>.mark(storage, to: bits)
+        case 109: Large<109>.mark(storage, to: bits)
+        case 111: Large<111>.mark(storage, to: bits)
+        case 113: Large<113>.mark(storage, to: bits)
+        case 115: Large<115>.mark(storage, to: bits)
+        case 117: Large<117>.mark(storage, to: bits)
+        case 119: Large<119>.mark(storage, to: bits)
+        case 121: Large<121>.mark(storage, to: bits)
+        case 123: Large<123>.mark(storage, to: bits)
+        case 125: Large<125>.mark(storage, to: bits)
+        case 127: Large<127>.mark(storage, to: bits)
+        case 129: Wide<129>.mark(storage, to: bits)
+        case 131: Wide<131>.mark(storage, to: bits)
+        case 133: Wide<133>.mark(storage, to: bits)
+        case 135: Wide<135>.mark(storage, to: bits)
+        case 137: Wide<137>.mark(storage, to: bits)
+        case 139: Wide<139>.mark(storage, to: bits)
+        case 141: Wide<141>.mark(storage, to: bits)
+        case 143: Wide<143>.mark(storage, to: bits)
+        case 145: Wide<145>.mark(storage, to: bits)
+        case 147: Wide<147>.mark(storage, to: bits)
+        case 149: Wide<149>.mark(storage, to: bits)
+        case 151: Wide<151>.mark(storage, to: bits)
+        case 153: Wide<153>.mark(storage, to: bits)
+        case 155: Wide<155>.mark(storage, to: bits)
+        case 157: Wide<157>.mark(storage, to: bits)
+        case 159: Wide<159>.mark(storage, to: bits)
+        case 161: Wide<161>.mark(storage, to: bits)
+        case 163: Wide<163>.mark(storage, to: bits)
+        case 165: Wide<165>.mark(storage, to: bits)
+        case 167: Wide<167>.mark(storage, to: bits)
+        case 169: Wide<169>.mark(storage, to: bits)
+        case 171: Wide<171>.mark(storage, to: bits)
+        case 173: Wide<173>.mark(storage, to: bits)
+        case 175: Wide<175>.mark(storage, to: bits)
+        case 177: Wide<177>.mark(storage, to: bits)
+        case 179: Wide<179>.mark(storage, to: bits)
+        case 181: Wide<181>.mark(storage, to: bits)
+        case 183: Wide<183>.mark(storage, to: bits)
+        case 185: Wide<185>.mark(storage, to: bits)
+        case 187: Wide<187>.mark(storage, to: bits)
+        case 189: Wide<189>.mark(storage, to: bits)
+        case 191: Wide<191>.mark(storage, to: bits)
+        case 193: Wide<193>.mark(storage, to: bits)
+        case 195: Wide<195>.mark(storage, to: bits)
+        case 197: Wide<197>.mark(storage, to: bits)
+        case 199: Wide<199>.mark(storage, to: bits)
+        case 201: Wide<201>.mark(storage, to: bits)
+        case 203: Wide<203>.mark(storage, to: bits)
+        case 205: Wide<205>.mark(storage, to: bits)
+        case 207: Wide<207>.mark(storage, to: bits)
+        case 209: Wide<209>.mark(storage, to: bits)
+        case 211: Wide<211>.mark(storage, to: bits)
+        case 213: Wide<213>.mark(storage, to: bits)
+        case 215: Wide<215>.mark(storage, to: bits)
+        case 217: Wide<217>.mark(storage, to: bits)
+        case 219: Wide<219>.mark(storage, to: bits)
+        case 221: Wide<221>.mark(storage, to: bits)
+        case 223: Wide<223>.mark(storage, to: bits)
+        case 225: Wide<225>.mark(storage, to: bits)
+        case 227: Wide<227>.mark(storage, to: bits)
+        case 229: Wide<229>.mark(storage, to: bits)
+        case 231: Wide<231>.mark(storage, to: bits)
+        case 233: Wide<233>.mark(storage, to: bits)
+        case 235: Wide<235>.mark(storage, to: bits)
+        case 237: Wide<237>.mark(storage, to: bits)
+        case 239: Wide<239>.mark(storage, to: bits)
+        case 241: Wide<241>.mark(storage, to: bits)
+        case 243: Wide<243>.mark(storage, to: bits)
+        case 245: Wide<245>.mark(storage, to: bits)
+        case 247: Wide<247>.mark(storage, to: bits)
+        case 249: Wide<249>.mark(storage, to: bits)
+        case 251: Wide<251>.mark(storage, to: bits)
+        case 253: Wide<253>.mark(storage, to: bits)
+        case 255: Wide<255>.mark(storage, to: bits)
         #endif
         default: markSparseMultiples(of: p, from: square)
         }
     }
 
     // The marking code for one odd factor. Swift compiles a separate copy for each `p`,
-    // in which everything that follows from `p` alone is a constant. The types differ
-    // only in the size of their chunks, and use the sizes that measured fastest. `most`
-    // is the most chunks in a group, which keeps the code to copy small.
+    // in which everything that follows from `p` alone is a constant. Each type uses the
+    // form that measured fastest for its factors. `most` is the most chunks in a group,
+    // which keeps the code to copy small.
 
     /// Factors 3 to 31, in chunks of 256 bits.
     private enum Small<let p: Int> {
         @inline(never)
         static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
-            sweep(storage, of: p, to: end, width: 256, most: 32)
+            sweepLanes(storage, of: p, to: end, most: 32)
         }
     }
 
@@ -474,90 +687,57 @@ final class PrimeSieve {
         @inline(never)
         static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
             #if arch(arm64)
-            sweep(storage, of: p, to: end, width: 64, most: 112)
+            sweepWords(storage, of: p, to: end, most: 64)
             #else
-            sweep(storage, of: p, to: end, width: 256, most: 112)
-            #endif
-        }
-    }
-
-    /// Factors 65 to 111, in chunks of 128 bits.
-    private enum Large<let p: Int> {
-        @inline(never)
-        static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
-            #if arch(arm64)
-            sweep(storage, of: p, to: end, width: 64, most: 112)
-            #else
-            sweep(storage, of: p, to: end, width: 256, most: 112)
+            sweepLanes(storage, of: p, to: end, most: 64)
             #endif
         }
     }
 
     #if arch(arm64)
-    /// The marking code for one factor from 113 to 767, whose multiples each have a
-    /// 64-bit word of their own. A group is 64 multiples in p words.
+    /// Factors above 64, whose multiples each have a 64-bit word of their own. A group is
+    /// 64 multiples in p words, and starts at p².
     private enum Spaced<let p: Int> {
         @inline(never)
         static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
-            // From p² to the first multiple that starts a word.
-            var bit = (p * p - 3) / 2
-            while bit < end && bit & 63 != 0 {
-                storage[bit >> 3] |= UInt8(1) << (bit & 7)
-                bit += p
-            }
-            guard bit < end else { return }
-
-            let groups = (end / 64 - bit / 64) / p
-            var group = UnsafeMutableRawPointer(storage) + bit / 8
-            for _ in 0..<groups {
-                writeOut(64, most: 64) { markWord(group, $0 * p / 64, $0 * p % 64) }
+            let square = (p * p - 3) / 2
+            let words = end / 64 * 64
+            let marks = square < words ? (words - 1 - square) / p + 1 : 0
+            var group = UnsafeMutableRawPointer(storage) + square / 64 * 8
+            for _ in 0..<marks / 64 {
+                writeOut(64, most: 64) { markWord(group, square % 64 + $0 * p) }
                 group += 8 * p
             }
-            markSingles(storage, of: p, from: bit + groups * 64 * p, to: end)
+            let rest = marks % 64
+            writeOut(64, most: 64) { if $0 < rest { markWord(group, square % 64 + $0 * p) } }
+            markSingles(storage, of: p, from: square + marks * p, to: end)
         }
 
         /// Marks one multiple, the only one in its 64-bit word.
         @inline(always)
-        static func markWord(_ group: UnsafeMutableRawPointer, _ word: Int, _ bit: Int) {
-            let value = UInt64(littleEndian: group.loadUnaligned(fromByteOffset: word * 8, as: UInt64.self))
-            let marked = value | 1 << bit
-            group.storeBytes(of: marked.littleEndian, toByteOffset: word * 8, as: UInt64.self)
+        static func markWord(_ group: UnsafeMutableRawPointer, _ bit: Int) {
+            let value = UInt64(littleEndian: group.loadUnaligned(fromByteOffset: bit / 64 * 8, as: UInt64.self))
+            let marked = value | 1 << (bit % 64)
+            group.storeBytes(of: marked.littleEndian, toByteOffset: bit / 64 * 8, as: UInt64.self)
         }
-    }
-
-    /// On arm64, updating 64-bit words measured faster than updating bytes.
-    /// Beyond the dense range each group marks four distinct full words.
-    /// Only single-byte marks can touch the partial word at the end.
-    private func markSparseMultiples(of p: Int, from square: Int) {
-        // Groups of four multiples that lie in complete words.
-        let first = square
-        let wordEnd = (byteCount >> 3) << 6
-        let groups = first < wordEnd ? (wordEnd - first + p - 1) / p / 4 : 0
-        let length = 4 * p
-        let tail = first + groups * length
-
-        // Each group fits in the complete words before wordEnd.
-        var bit = first
-        while bit < tail {
-            markSparseWord(containing: bit)
-            markSparseWord(containing: bit &+ p)
-            markSparseWord(containing: bit &+ 2 &* p)
-            markSparseWord(containing: bit &+ 3 &* p)
-            bit &+= length
-        }
-        markSingles(storage, of: p, from: tail, to: byteCount << 3)
-    }
-
-    /// Marks one multiple through the 64-bit word that holds it.
-    @inline(always)
-    private func markSparseWord(containing bit: Int) {
-        let bytes = UnsafeMutableRawPointer(storage)
-        let wordOffset = (bit >> 6) &<< 3
-        let value = UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: wordOffset, as: UInt64.self))
-        let marked = value | 1 &<< UInt64(truncatingIfNeeded: bit)
-        bytes.storeBytes(of: marked.littleEndian, toByteOffset: wordOffset, as: UInt64.self)
     }
     #else
+    /// Factors from 65, in chunks with at most one multiple in each 64-bit lane.
+    private enum Large<let p: Int> {
+        @inline(never)
+        static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+            sweepWhole(storage, of: p, to: end, most: 128)
+        }
+    }
+
+    private enum Wide<let p: Int> {
+        @inline(never)
+        static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+            sweepWhole(storage, of: p, to: end, most: 256)
+        }
+    }
+    #endif
+
     /// Eight consecutive multiples fall on all eight bit offsets
     /// within a byte, and their byte offsets repeat every p bytes, so one loop marks
     /// a group of eight per iteration, each with its own single-bit mask. The first
@@ -615,7 +795,6 @@ final class PrimeSieve {
         }
         markSingles(storage, of: p, from: tail, to: byteCount << 3)
     }
-    #endif
 
     func primes() -> [Int] {
         guard limit >= 2 else { return [] }
@@ -649,96 +828,136 @@ private func markSingles(_ storage: UnsafeMutablePointer<UInt8>, of p: Int, from
     }
 }
 
-/// Marks every multiple of p from p² up to bit `end`, in ascending order.
-///
-/// They are marked in chunks of `width` bits, each loaded and stored once. From a
-/// multiple on a chunk boundary, the next `width` multiples span p chunks, and the one
-/// after them starts an identical group.
+/// Marks every multiple of p from p² up to bit `end`, in ascending order, in chunks of
+/// 256 bits, each loaded and stored once.
 @inline(always)
-private func sweep(
-    _ storage: UnsafeMutablePointer<UInt8>, of p: Int, to end: Int, width: Int, most: Int
-) {
-    /// Marks `count` chunks, at most p, whose multiples are counted from bit `start`.
-    @inline(always)
-    func markChunks(_ base: UnsafeMutableRawPointer, _ first: Int, count: Int, from start: Int) {
-        writeOut(p, most: most) {
-            if $0 < count { markChunk(base, first &+ $0, from: start, of: p, width: width) }
-        }
-    }
+private func sweepLanes(_ storage: UnsafeMutablePointer<UInt8>, of p: Int, to end: Int, most: Int) {
     let bytes = UnsafeMutableRawPointer(storage)
-
-    // The first multiple from p² on a chunk boundary, fewer than `width` steps on.
-    // p is its own inverse modulo 8. Each step doubles the number of correct bits.
     let square = (p * p - 3) / 2
-    var inverse = p
-    inverse = inverse * (2 - p * inverse) & 1023
-    inverse = inverse * (2 - p * inverse) & 1023
-    let boundary = square + (-square * inverse & (width - 1)) * p
-
-    // From p² to the boundary: in chunks, if all of them are in the sieve.
-    if square + (width - 1) * p < end {
-        markChunks(bytes, square / width, count: boundary / width - square / width, from: square)
-    } else {
-        markSingles(storage, of: p, from: square, to: min(boundary, end))
-        guard boundary < end else { return }
+    let first = square / 256 + 1
+    guard first * 256 <= end else {
+        markSingles(storage, of: p, from: square, to: end)
+        return
     }
-
-    // Whole groups of p chunks.
-    let groups = (end / width - boundary / width) / p
-    var tail = boundary + groups * width * p
-    var group = bytes + boundary / 8
+    // The chunk that holds p², from p² on. After it the positions repeat every p chunks.
+    markLanes(bytes, first - 1, from: square, of: p)
+    let start = p - 1 - (first * 256 - square - 1) % p
+    let groups = (end / 256 - first) / p
+    var group = bytes + first * (256 / 8)
     for _ in 0..<groups {
-        markChunks(group, 0, count: p, from: 0)
-        group += width / 8 * p
+        writeOut(p, most: most) { markLanes(group, $0, from: start, of: p) }
+        group += 256 / 8 * p
     }
-
     // Fewer than p whole chunks remain, plus any partial one.
-    if width >= 256 {
-        let chunks = end / width - tail / width
-        markChunks(group, 0, count: chunks, from: 0)
-        tail += (width * chunks + p - 1) / p * p
-    }
-    markSingles(storage, of: p, from: tail, to: end)
+    let chunks = (end / 256 - first) % p
+    writeOut(p, most: most) { if $0 < chunks { markLanes(group, $0, from: start, of: p) } }
+    let marks = chunks * 256 > start ? (chunks * 256 - start + p - 1) / p : 0
+    markSingles(storage, of: p, from: (first + groups * p) * 256 + start + marks * p, to: end)
 }
 
-/// Marks one chunk, in 64-bit lanes.
+/// Marks one chunk for a factor below 64, in four 64-bit lanes.
 @inline(always)
-private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int, width: Int) {
-    if width == 512 {
-        var chunk = base.loadUnaligned(fromByteOffset: index &* 64, as: SIMD8<UInt64>.self)
-        markLane(&chunk, 0, word: index &* 8, from: start, of: p)
-        markLane(&chunk, 1, word: index &* 8 &+ 1, from: start, of: p)
-        markLane(&chunk, 2, word: index &* 8 &+ 2, from: start, of: p)
-        markLane(&chunk, 3, word: index &* 8 &+ 3, from: start, of: p)
-        markLane(&chunk, 4, word: index &* 8 &+ 4, from: start, of: p)
-        markLane(&chunk, 5, word: index &* 8 &+ 5, from: start, of: p)
-        markLane(&chunk, 6, word: index &* 8 &+ 6, from: start, of: p)
-        markLane(&chunk, 7, word: index &* 8 &+ 7, from: start, of: p)
-        base.storeBytes(of: chunk, toByteOffset: index &* 64, as: SIMD8<UInt64>.self)
-    } else if width == 256 {
-        var chunk = base.loadUnaligned(fromByteOffset: index &* 32, as: SIMD4<UInt64>.self)
-        markLane(&chunk, 0, word: index &* 4, from: start, of: p)
-        markLane(&chunk, 1, word: index &* 4 &+ 1, from: start, of: p)
-        markLane(&chunk, 2, word: index &* 4 &+ 2, from: start, of: p)
-        markLane(&chunk, 3, word: index &* 4 &+ 3, from: start, of: p)
-        base.storeBytes(of: chunk, toByteOffset: index &* 32, as: SIMD4<UInt64>.self)
-    } else if width == 128 {
-        var chunk = base.loadUnaligned(fromByteOffset: index &* 16, as: SIMD2<UInt64>.self)
-        markLane(&chunk, 0, word: index &* 2, from: start, of: p)
-        markLane(&chunk, 1, word: index &* 2 &+ 1, from: start, of: p)
-        base.storeBytes(of: chunk, toByteOffset: index &* 16, as: SIMD2<UInt64>.self)
-    } else {
-        let word = base.loadUnaligned(fromByteOffset: index &* 8, as: UInt64.self)
-        base.storeBytes(of: marked(word, word: index, from: start, of: p), toByteOffset: index &* 8, as: UInt64.self)
-    }
+private func markLanes(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int) {
+    var chunk = base.loadUnaligned(fromByteOffset: index &* 32, as: SIMD4<UInt64>.self)
+    chunk[0] = marked(chunk[0], word: index &* 4, from: start, of: p)
+    chunk[1] = marked(chunk[1], word: index &* 4 &+ 1, from: start, of: p)
+    chunk[2] = marked(chunk[2], word: index &* 4 &+ 2, from: start, of: p)
+    chunk[3] = marked(chunk[3], word: index &* 4 &+ 3, from: start, of: p)
+    base.storeBytes(of: chunk, toByteOffset: index &* 32, as: SIMD4<UInt64>.self)
 }
+
+#if arch(arm64)
+/// Marks every multiple of p from p² up to bit `end`, in ascending order, in chunks of
+/// 64 bits, each loaded and stored once.
+@inline(always)
+private func sweepWords(_ storage: UnsafeMutablePointer<UInt8>, of p: Int, to end: Int, most: Int) {
+    let bytes = UnsafeMutableRawPointer(storage)
+    let square = (p * p - 3) / 2
+    let first = square / 64 + 1
+    guard first * 64 <= end else {
+        markSingles(storage, of: p, from: square, to: end)
+        return
+    }
+    // The chunk that holds p², from p² on. After it the positions repeat every p chunks.
+    markWord(bytes, first - 1, from: square, of: p)
+    let start = p - 1 - (first * 64 - square - 1) % p
+    let groups = (end / 64 - first) / p
+    var group = bytes + first * (64 / 8)
+    for _ in 0..<groups {
+        writeOut(p, most: most) { markWord(group, $0, from: start, of: p) }
+        group += 64 / 8 * p
+    }
+    // Fewer than p whole chunks remain, plus any partial one.
+    let chunks = (end / 64 - first) % p
+    writeOut(p, most: most) { if $0 < chunks { markWord(group, $0, from: start, of: p) } }
+    let marks = chunks * 64 > start ? (chunks * 64 - start + p - 1) / p : 0
+    markSingles(storage, of: p, from: (first + groups * p) * 64 + start + marks * p, to: end)
+}
+
+/// Marks one 64-bit word.
+@inline(always)
+private func markWord(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int) {
+    let word = base.loadUnaligned(fromByteOffset: index &* 8, as: UInt64.self)
+    base.storeBytes(of: marked(word, word: index, from: start, of: p), toByteOffset: index &* 8, as: UInt64.self)
+}
+#else
+/// Marks every multiple of p from p² up to bit `end`, in ascending order, in chunks of
+/// 256 bits, each loaded and stored once.
+@inline(always)
+private func sweepWhole(_ storage: UnsafeMutablePointer<UInt8>, of p: Int, to end: Int, most: Int) {
+    let bytes = UnsafeMutableRawPointer(storage)
+    let square = (p * p - 3) / 2
+    let first = square / 256 + 1
+    guard first * 256 <= end else {
+        markSingles(storage, of: p, from: square, to: end)
+        return
+    }
+    // The chunk that holds p², from p² on. After it the positions repeat every p chunks.
+    markWhole(bytes, first - 1, from: square, of: p)
+    let start = p - 1 - (first * 256 - square - 1) % p
+    let groups = (end / 256 - first) / p
+    var group = bytes + first * (256 / 8)
+    for _ in 0..<groups {
+        writeOut(p, most: most) { markWhole(group, $0, from: start, of: p) }
+        group += 256 / 8 * p
+    }
+    // Fewer than p whole chunks remain, plus any partial one.
+    let chunks = (end / 256 - first) % p
+    writeOut(p, most: most) { if $0 < chunks { markWhole(group, $0, from: start, of: p) } }
+    let marks = chunks * 256 > start ? (chunks * 256 - start + p - 1) / p : 0
+    markSingles(storage, of: p, from: (first + groups * p) * 256 + start + marks * p, to: end)
+}
+
+/// Marks one chunk for a factor above 64, each multiple with an OR of the whole chunk.
+@inline(always)
+private func markWhole(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int) {
+    var chunk = base.loadUnaligned(fromByteOffset: index &* 32, as: SIMD4<UInt64>.self)
+    let bit = firstBit(from: index &* 256, start: start, of: p)
+    mark(&chunk, bit)
+    mark(&chunk, bit &+ 1 &* p)
+    mark(&chunk, bit &+ 2 &* p)
+    mark(&chunk, bit &+ 3 &* p)
+    base.storeBytes(of: chunk, toByteOffset: index &* 32, as: SIMD4<UInt64>.self)
+}
+
+/// Marks one bit of a chunk with one OR. The compiler then keeps the chunk in one piece
+/// even when some lanes have no multiple.
+@inline(always)
+private func mark(_ chunk: inout SIMD4<UInt64>, _ bit: Int) {
+    guard bit < 256 else { return }
+    @inline(always)
+    func lane(_ i: Int) -> UInt64 { bit >> 6 == i ? (UInt64(1) &<< (bit & 63)).littleEndian : 0 }
+    let mark = SIMD4(lane(0), lane(1), lane(2), lane(3))
+    chunk = unsafeBitCast(Builtin.or_Vec4xInt64(chunk._storage._value, mark._storage._value), to: SIMD4<UInt64>.self)
+}
+#endif
 
 /// Marks each multiple of p in one 64-bit word individually, counting from bit `start`.
 /// Words are little-endian, so bit i is bit i & 7 of byte i >> 3.
 @inline(always)
 private func marked(_ value: UInt64, word: Int, from start: Int, of p: Int) -> UInt64 {
     var value = UInt64(littleEndian: value)
-    var bit = firstBit(inWord: word, from: start, of: p)
+    var bit = firstBit(from: word &* 64, start: start, of: p)
     while bit < 64 {
         value |= 1 &<< bit
         bit &+= p
@@ -746,61 +965,17 @@ private func marked(_ value: UInt64, word: Int, from start: Int, of p: Int) -> U
     return value.littleEndian
 }
 
-/// The first multiple of p at or after a 64-bit word, as an offset in that word, counting
-/// from bit `start`.
+/// The first multiple of p at or after bit `position`, as an offset from it. The
+/// multiples are counted from bit `start`.
 @inline(always)
-private func firstBit(inWord word: Int, from start: Int, of p: Int) -> Int {
-    let gap = word &* 64 &- start
+private func firstBit(from position: Int, start: Int, of p: Int) -> Int {
+    let gap = position &- start
     return gap > 0 ? p &- 1 &- Int(UInt(bitPattern: gap &- 1) % UInt(bitPattern: p)) : 0 &- gap
-}
-
-/// Marks the multiples of p in one 64-bit lane of a chunk. Above 64 a lane has at most one,
-/// marked with an OR of the whole chunk, so the compiler keeps the chunk in one piece even
-/// when some lanes have none. It must be no loop, and no generic `|`, which works by lane.
-@inline(always)
-private func markLane(_ chunk: inout SIMD4<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
-    if p < 64 {
-        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
-        return
-    }
-    let bit = firstBit(inWord: word, from: start, of: p)
-    if bit < 64 {
-        let mark = (UInt64(1) &<< bit).littleEndian
-        chunk = whole(chunk, SIMD4(lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0))
-    }
-}
-
-@inline(always)
-private func markLane(_ chunk: inout SIMD2<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
-    if p < 64 {
-        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
-        return
-    }
-    let bit = firstBit(inWord: word, from: start, of: p)
-    if bit < 64 {
-        let mark = (UInt64(1) &<< bit).littleEndian
-        chunk = whole(chunk, SIMD2(lane == 0 ? mark : 0, lane == 1 ? mark : 0))
-    }
-}
-
-@inline(always)
-private func markLane(_ chunk: inout SIMD8<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
-    if p < 64 {
-        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
-        return
-    }
-    let bit = firstBit(inWord: word, from: start, of: p)
-    if bit < 64 {
-        let mark = (UInt64(1) &<< bit).littleEndian
-        chunk = whole(chunk, SIMD8(
-            lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0,
-            lane == 4 ? mark : 0, lane == 5 ? mark : 0, lane == 6 ? mark : 0, lane == 7 ? mark : 0))
-    }
 }
 
 /// Calls `body` with 0, 1, 2, … below `count`, as separate calls instead of a loop. The
 /// compiler then knows the number in each call. It leaves a long loop as it is, and would
-/// work out every position at run time. `most` is 32, 64 or 112, and at least `count`.
+/// work out every position at run time. `most` is 32, 64, 128 or 256, and at least `count`.
 ///
 /// `@inline(always)` matters here and above: without it some of these functions stay
 /// separate, and the sieve takes several times as long.
@@ -816,22 +991,9 @@ private func writeOut(_ count: Int, most: Int, _ body: (Int) -> Void) {
     eight(0); eight(8); eight(16); eight(24)
     if most > 32 { eight(32); eight(40); eight(48); eight(56) }
     if most > 64 { eight(64); eight(72); eight(80); eight(88); eight(96); eight(104) }
-    if most > 112 {
-        eight(112); eight(120); eight(128); eight(136); eight(144); eight(152); eight(160); eight(168); eight(176)
-        eight(184); eight(192); eight(200); eight(208); eight(216); eight(224); eight(232); eight(240); eight(248)
+    if most > 112 { eight(112); eight(120) }
+    if most > 128 {
+        eight(128); eight(136); eight(144); eight(152); eight(160); eight(168); eight(176); eight(184)
+        eight(192); eight(200); eight(208); eight(216); eight(224); eight(232); eight(240); eight(248)
     }
-}
-
-/// One OR of a whole chunk, as one operation. Swift's own `|` works lane by lane.
-@inline(always)
-private func whole(_ a: SIMD2<UInt64>, _ b: SIMD2<UInt64>) -> SIMD2<UInt64> {
-    unsafeBitCast(Builtin.or_Vec2xInt64(a._storage._value, b._storage._value), to: SIMD2<UInt64>.self)
-}
-@inline(always)
-private func whole(_ a: SIMD4<UInt64>, _ b: SIMD4<UInt64>) -> SIMD4<UInt64> {
-    unsafeBitCast(Builtin.or_Vec4xInt64(a._storage._value, b._storage._value), to: SIMD4<UInt64>.self)
-}
-@inline(always)
-private func whole(_ a: SIMD8<UInt64>, _ b: SIMD8<UInt64>) -> SIMD8<UInt64> {
-    unsafeBitCast(Builtin.or_Vec8xInt64(a._storage._value, b._storage._value), to: SIMD8<UInt64>.self)
 }
