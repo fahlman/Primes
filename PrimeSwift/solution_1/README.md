@@ -65,11 +65,11 @@ for sieve changes.
 
 ## Output
 
-Single-threaded records from an earlier revision on an Apple M4 Pro
-(macOS 26.6.2, Swift 6.3.3, 14 active processors):
+Example benchmark records from a Docker run on Linux x86-64
+(AMD EPYC 9V45, Swift 6.4.4). Diagnostic lines are omitted.
 
 ```text
-yellowcub_1bit_UInt8;14909;5.0002559423446655;1;algorithm=base,faithful=yes,bits=1
-yellowcub_fahlman_striped_UInt8;134395;5.000032708;1;algorithm=base,faithful=yes,bits=1
-j-f1_yellowcub_bool;16720;5.000118970870972;1;algorithm=base,faithful=yes,bits=8
+yellowcub_1bit_UInt8;16765;5.00003981590271;1;algorithm=base,faithful=yes,bits=1
+yellowcub_fahlman_striped_UInt8;116497;5.00003713;1;algorithm=base,faithful=yes,bits=1
+j-f1_yellowcub_bool;22399;5.000011563301086;1;algorithm=base,faithful=yes,bits=8
 ```
