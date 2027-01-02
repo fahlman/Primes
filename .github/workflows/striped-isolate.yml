@@ -1,4 +1,4 @@
-name: Recover striped Swift schedule specialization
+name: Separate residual Swift sieve and runner costs
 # Fork-only diagnostic evidence. This branch is never a submission input.
 on:
   push:
@@ -15,9 +15,9 @@ env:
   IMAGE: swift:6.4.4
 
 jobs:
-  recovery:
+  residual:
     if: github.repository == 'fahlman/Primes'
-    name: Recover on ${{ matrix.runner }}
+    name: Residual on ${{ matrix.runner }}
     runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
@@ -40,7 +40,7 @@ jobs:
           ref: 5f11a0657d4e0010e493a92d37fd713b87cbee48
           path: changes
           persist-credentials: false
-      - name: Assemble the recovery builds
+      - name: Assemble four source combinations from clean inputs
         run: |
           set -euo pipefail
           test "$(git -C baseline rev-parse HEAD)" = "$BASE_REVISION"
@@ -52,17 +52,40 @@ jobs:
           for file in Package.swift Package.resolved Sources/BenchmarkObserver/BenchmarkObserver.swift "$src/BenchmarkDuration.swift"; do
             cmp "baseline/$PACKAGE/$file" "solution/$PACKAGE/$file"
           done
-          cp -R "baseline/$PACKAGE" built/A
-          cp -R "solution/$PACKAGE" built/D
-          for variant in E F; do
-            cp -R built/D "built/$variant"
-            git apply --unidiff-zero --directory="built/$variant" "changes/experiment/$variant.patch"
-            cmp built/D/$src/main.swift "built/$variant/$src/main.swift"
+          test "$(git -C changes rev-parse HEAD)" = "5f11a0657d4e0010e493a92d37fd713b87cbee48"
+          for variant in A G C E; do
+            cp -R "solution/$PACKAGE" "built/$variant"
           done
-          test "$(git hash-object built/A/$src/PrimeSieve.swift)" = af4d307c5016f43db94572759aa7d49725c4bea6
-          test "$(git hash-object built/D/$src/PrimeSieve.swift)" = f5d270c8eb5e827cc8fbc53e93c8f4f7fb561080
-          test "$(sha256sum built/*/$src/PrimeSieve.swift | cut -d' ' -f1 | sort -u | wc -l)" -eq 4
-          sha256sum built/*/Package.* built/*/Sources/*/*.swift | tee evidence/inputs.sha256
+          for variant in A G; do
+            cp "baseline/$PACKAGE/$src/main.swift" "built/$variant/$src/"
+          done
+          for variant in A C; do
+            cp "baseline/$PACKAGE/$src/PrimeSieve.swift" "built/$variant/$src/"
+          done
+          for variant in G E; do
+            git apply --unidiff-zero --directory="built/$variant" changes/experiment/E.patch
+          done
+          # Check every compiled input, including the pins and observer, before and after build.
+          for variant in A G C E; do
+            case "$variant" in
+              A|C) sieve=ea909f583dedbae396affd6b4158c78797de212a1ddff1fd2e9d8493487482d0 ;;
+              G|E) sieve=99b04feda4e34ccec4010bca5b9532e545781fb991351b7832b31e3c74dafba8 ;;
+            esac
+            case "$variant" in
+              A|G) runner=ea31f1aa45872a8354126d01bfb118e0e97ff49f7a0b4b0a9baa046327a6d552 ;;
+              C|E) runner=2ded5245b8137f2e3691e32533baa8b5823bda648641b904e18f653a30997949 ;;
+            esac
+            cat <<INPUTS
+          6bc5af0df9381bcdd62d63d9b37cf2f2b871bdbbcea297c41a4300804a8fa7ed  built/$variant/Package.resolved
+          c3f492dbbf40f507c3e85963626f39e20ef3ab19d69527973d7661736720a9e5  built/$variant/Package.swift
+          2687371d4ccfdf4bf1e53ff85ea3baf649d6df249190e3b3a91e255faf6f853e  built/$variant/Sources/BenchmarkObserver/BenchmarkObserver.swift
+          560a5886d97bfb73f87c90e223afc003ef33a3810a9fc9e4abcb8c8eff01218c  built/$variant/Sources/PrimeSieveSwift/BenchmarkDuration.swift
+          $sieve  built/$variant/Sources/PrimeSieveSwift/PrimeSieve.swift
+          $runner  built/$variant/Sources/PrimeSieveSwift/main.swift
+          INPUTS
+          done | tee evidence/inputs.sha256
+          sha256sum -c evidence/inputs.sha256
+          test "$(find built -path '*/Sources/*' -type f | wc -l)" -eq 16
 
       - name: Build the four release executables and check the compiled interfaces
         run: |
@@ -73,7 +96,7 @@ jobs:
           docker pull "$IMAGE"
           docker pull "$IMAGE-slim"
           docker run --rm --network none "$IMAGE" swift --version
-          for variant in A D E F; do
+          for variant in A G C E; do
             docker run --rm -v "$PWD/built/$variant:/opt/app" -w /opt/app "$IMAGE" \
               swift build --configuration release -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native \
               > "evidence/$variant.build" 2>&1 || { cat "evidence/$variant.build"; exit 1; }
@@ -81,22 +104,9 @@ jobs:
           sha256sum -c evidence/inputs.sha256
           sha256sum built/*/.build/release/PrimeSieveSwift | tee evidence/binaries.sha256
           docker run --rm --network none -v "$PWD:/w:ro" -w /w "$IMAGE" sh -ec '
-            for variant in A D E F; do
+            for variant in A G C E; do
               echo "CLI $variant"
               swift solution/fork/swift/check-striped-runner.swift "built/$variant/.build/release/PrimeSieveSwift"
-            done'
-
-      - name: Verify all prime lists with image flags for both changed sieves
-        run: |
-          set -eu
-          (set -C; : > /tmp/primes-timing.lock)
-          trap 'rm -f /tmp/primes-timing.lock' EXIT
-          docker run --rm --network none -v "$PWD:/w:ro" -w /w "$IMAGE" sh -ec '
-            for variant in E F; do
-              echo "Verify $variant"
-              swiftc -O -whole-module-optimization -target-cpu native "built/$variant/Sources/PrimeSieveSwift/PrimeSieve.swift" \
-                "built/$variant/Tools/Verify.swift" -o "/tmp/verify-$variant"
-              "/tmp/verify-$variant"
             done'
 
       - name: Time one worker in balanced order
@@ -108,7 +118,7 @@ jobs:
           docker run --rm --network none -v "$PWD/built:/built:ro" "$IMAGE-slim" sh -ec '
             round=0
             for cycle in 1 2 3 4 5 6; do
-              for order in "A D F E" "D E A F" "E F D A" "F A E D"; do
+              for order in "A G E C" "G C A E" "C E G A" "E A C G"; do
                 round=$((round + 1))
                 for variant in $order; do
                   output=$("/built/$variant/.build/release/PrimeSieveSwift" --threads 1 --time 2 2>&1) || { echo "$output"; exit 1; }
@@ -125,7 +135,7 @@ jobs:
       - name: Preserve application disassembly from the actual timed binaries
         run: |
           set -euo pipefail
-          for variant in A D E F; do
+          for variant in A G C E; do
             exe="built/$variant/.build/release/PrimeSieveSwift"
             nm -nS --defined-only "$exe" | grep -E 'PrimeSieveSwift|BenchmarkObserver| main$' > "evidence/$variant.symbols"
             objdump -d --no-show-raw-insn "$exe" | sed -n -E '/^[[:xdigit:]]+ <(.*PrimeSieveSwift.*|.*BenchmarkObserver.*|main)>:/,/^$/p' > "evidence/$variant.asm"
@@ -134,37 +144,10 @@ jobs:
           done
           sha256sum evidence/*.asm
 
-      - name: Observe page offsets in separate copies of the four original diagnostic combinations
-        run: |
-          set -eu
-          (set -C; : > /tmp/primes-timing.lock)
-          trap 'rm -f /tmp/primes-timing.lock' EXIT
-          set -o pipefail
-          mkdir diagnostic
-          src=Sources/PrimeSieveSwift
-          for variant in A B C D; do
-            cp -R built/A "diagnostic/$variant"
-          done
-          for variant in B D; do cp "built/D/$src/PrimeSieve.swift" "diagnostic/$variant/$src/"; done
-          for variant in C D; do cp "built/D/$src/main.swift" "diagnostic/$variant/$src/"; done
-          for variant in A B C D; do
-            cp changes/experiment/Offset.swift "diagnostic/$variant/Sources/BenchmarkObserver/BenchmarkObserver.swift"
-            docker run --rm -v "$PWD/diagnostic/$variant:/opt/app" -w /opt/app "$IMAGE" \
-              swift build -c release -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native \
-              > "evidence/$variant.diagnostic-build" 2>&1 || { cat "evidence/$variant.diagnostic-build"; exit 1; }
-            for sample in 1 2 3; do
-              docker run --rm --network none -v "$PWD/diagnostic:/built:ro" "$IMAGE-slim" \
-                "/built/$variant/.build/release/PrimeSieveSwift" --threads 1 --time 2 > offsets.bin
-              test "$(wc -c < offsets.bin)" -eq 20
-              echo "diagnostic=$variant sample=$sample offsets=$(od -An -v -tu2 offsets.bin | xargs)" | tee -a evidence/offsets.txt
-            done
-          done
-          sha256sum -c evidence/binaries.sha256
-
       - name: Save validation and optimized output
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: recover-${{ matrix.runner }}
+          name: residual-${{ matrix.runner }}
           path: evidence
           if-no-files-found: error
