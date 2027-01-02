@@ -469,7 +469,7 @@ private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start
         var word = base.loadUnaligned(fromByteOffset: index &* 8, as: UInt64.self)
         var bit = firstBit(inWord: index, from: start, of: p)
         while bit < 64 {
-            word |= (1 &<< bit).littleEndian
+            word |= (UInt64(1) &<< bit).littleEndian
             bit &+= p
         }
         base.storeBytes(of: word, toByteOffset: index &* 8, as: UInt64.self)
@@ -485,7 +485,7 @@ private func markLane<Chunk: SIMD>(
     var bit = firstBit(inWord: word, from: start, of: p)
     while bit < 64 {
         var mark = Chunk(repeating: 0)
-        mark[lane] = (1 &<< bit).littleEndian
+        mark[lane] = (UInt64(1) &<< bit).littleEndian
         chunk |= mark
         bit &+= p
     }
