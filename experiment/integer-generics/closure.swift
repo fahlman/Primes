@@ -11,13 +11,13 @@ final class PrimeSieve {
         let oddCount: Int
 
         var byteCount: Int {
-            @inline(__always) get {
+            @inline(always) get {
                 oddCount / 8 + (oddCount % 8 == 0 ? 0 : 1)
             }
         }
     }
 
-    @inline(__always)
+    @inline(always)
     static func storageLayout(for limit: Int) -> StorageLayout {
         StorageLayout(oddCount: limit >= 3 ? (limit - 1) / 2 : 0)
     }
@@ -201,15 +201,15 @@ final class PrimeSieve {
     /// From a multiple on a chunk boundary, the next `width` multiples span p chunks,
     /// and the one after them starts an identical group.
     private enum Dense<let p: Int> {
-        @inline(__always)
+        @inline(always)
         static var width: Int { p < 32 ? 256 : p < 64 ? 64 : p < 112 ? 128 : 64 }
 
         /// The bit of p².
-        @inline(__always)
+        @inline(always)
         static var square: Int { (p * p - 3) / 2 }
 
         /// The first multiple from p² on a chunk boundary, fewer than `width` steps on.
-        @inline(__always)
+        @inline(always)
         static var boundary: Int {
             // p is its own inverse modulo 8. Each step doubles the number of correct bits.
             var inverse = p
@@ -226,7 +226,7 @@ final class PrimeSieve {
 
             // From p² to the boundary: in chunks, if all of them are in the sieve.
             if p < 112 && square + (width - 1) * p < end {
-                markStart(bytes)
+                markChunks(bytes, square / width, count: boundary / width - square / width, from: square)
             } else {
                 markSingles(storage, of: p, from: square, to: min(boundary, end))
                 guard boundary < end else { return }
@@ -235,49 +235,34 @@ final class PrimeSieve {
             // Whole groups of p chunks.
             let groups = (end / width - boundary / width) / p
             var tail = boundary + groups * width * p
-            markGroups(bytes + boundary / 8, count: groups)
+            var group = bytes + boundary / 8
+            for _ in 0..<groups {
+                if p < 112 { markChunks(group, 0, count: p, from: 0) } else { markWords(group) }
+                group += width / 8 * p
+            }
 
             // Fewer than p whole chunks remain, plus any partial one.
             #if !arch(arm64)
             if p < 32 {
                 let chunks = end / width - tail / width
-                markTail(bytes + tail / 8, chunks: chunks)
+                markChunks(group, 0, count: chunks, from: 0)
                 tail += (width * chunks + p - 1) / p * p
             }
             #endif
             markSingles(storage, of: p, from: tail, to: end)
         }
 
-        @inline(never)
-        static func markStart(_ bytes: UnsafeMutableRawPointer) {
-            markChunks(bytes, square / width, count: boundary / width - square / width, from: square)
-        }
-
-        @inline(never)
-        static func markGroups(_ first: UnsafeMutableRawPointer, count: Int) {
-            var group = first
-            for _ in 0..<count {
-                if p < 112 { markChunks(group, 0, count: p, from: 0) } else { markWords(group) }
-                group += width / 8 * p
-            }
-        }
-
-        @inline(never)
-        static func markTail(_ group: UnsafeMutableRawPointer, chunks: Int) {
-            markChunks(group, 0, count: chunks, from: 0)
-        }
-
         /// Marks `count` consecutive chunks, at most p, whose multiples are counted
         /// from bit `start`.
-        @inline(__always)
+        @inline(always)
         static func markChunks(_ base: UnsafeMutableRawPointer, _ first: Int, count: Int, from start: Int) {
-            for i in 0..<count { markChunk(base, first + i, from: start) }
+            writeOut(p) { if $0 < count { markChunk(base, first + $0, from: start) } }
         }
 
-        @inline(__always)
+        @inline(always)
         static func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int) {
             /// The offset from `bit` of the first multiple at or after it.
-            @inline(__always)
+            @inline(always)
             func first(_ bit: Int) -> Int {
                 (bit > start ? (bit - start + p - 1) / p : 0) * p + start - bit
             }
@@ -292,16 +277,16 @@ final class PrimeSieve {
         }
 
         /// A group for factors above 111, whose multiples each have a word of their own.
-        @inline(__always)
+        @inline(always)
         static func markWords(_ group: UnsafeMutableRawPointer) {
             #if arch(arm64)
-            for i in 0..<64 { markSpacedWord(group, i * p / 64, i * p % 64) }
+            writeOut(64) { markSpacedWord(group, $0 * p / 64, $0 * p % 64) }
             #endif
         }
 
         #if arch(arm64)
         /// Marks one multiple, the only one in its 64-bit word.
-        @inline(__always)
+        @inline(always)
         static func markSpacedWord(_ group: UnsafeMutableRawPointer, _ word: Int, _ bit: Int) {
             let value = UInt64(littleEndian: group.loadUnaligned(fromByteOffset: word * 8, as: UInt64.self))
             let marked = value | 1 << bit
@@ -310,7 +295,7 @@ final class PrimeSieve {
         #endif
 
         /// Marks each multiple of p within a 64-bit value individually, from bit `first`.
-        @inline(__always)
+        @inline(always)
         static func marked(_ word: UInt64, first: Int) -> UInt64 {
             var value = UInt64(littleEndian: word)
             var bit = first
@@ -323,7 +308,7 @@ final class PrimeSieve {
 
         /// Marks one 64-bit word of a group. The word is read and written little-endian,
         /// so its bit i is bit i & 7 of its byte i >> 3, as elsewhere.
-        @inline(__always)
+        @inline(always)
         static func markWord(_ group: UnsafeMutableRawPointer, _ word: Int, first: Int) {
             let offset = word * 8
             let value = group.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
@@ -331,7 +316,7 @@ final class PrimeSieve {
         }
 
         /// Marks one 256-bit chunk of a group, in four 64-bit lanes.
-        @inline(__always)
+        @inline(always)
         static func markWideWord(
             _ group: UnsafeMutableRawPointer, _ chunk: Int,
             first a: Int, _ b: Int, _ c: Int, _ d: Int
@@ -349,7 +334,7 @@ final class PrimeSieve {
         /// single-bit OR; the compiler may combine those operations. Unaligned raw
         /// access avoids assuming the byte allocation has SIMD alignment. Convert each
         /// lane separately so the byte/bit order remains little-endian on every host.
-        @inline(__always)
+        @inline(always)
         static func markVectorWord(
             _ group: UnsafeMutableRawPointer, _ word: Int, first: Int
         ) {
@@ -394,7 +379,7 @@ final class PrimeSieve {
     }
 
     /// Marks one multiple through the 64-bit word that holds it.
-    @inline(__always)
+    @inline(always)
     private func markSparseWord(containing bit: Int) {
         let bytes = UnsafeMutableRawPointer(storage)
         let wordOffset = (bit >> 6) &<< 3
@@ -423,7 +408,7 @@ final class PrimeSieve {
 
     /// Mark groups of eight in ascending order, then up to seven remaining
     /// multiples. Enumeration ignores any padding bits in the last byte.
-    @inline(__always)
+    @inline(always)
     private func markSparseGroups(
         of p: Int, from first: Int,
         _ m0: UInt8, _ m1: UInt8, _ m2: UInt8, _ m3: UInt8,
@@ -485,11 +470,27 @@ final class PrimeSieve {
 }
 
 /// Marks single multiples of p from bit `start` up to bit `end`.
-@inline(__always)
+@inline(always)
 private func markSingles(_ storage: UnsafeMutablePointer<UInt8>, of p: Int, from start: Int, to end: Int) {
     var bit = start
     while bit < end {
         storage[bit >> 3] |= UInt8(1) << (bit & 7)
         bit &+= p
     }
+}
+
+/// Calls `body` with 0, 1, 2, … below `count`, at most 112, as separate calls instead
+/// of a loop. The compiler then knows the number in each call. It leaves a long loop
+/// as it is, and would work out every position at run time.
+@inline(always)
+private func writeOut(_ count: Int, _ body: (Int) -> Void) {
+    @inline(always)
+    func one(_ i: Int) { if i < count { body(i) } }
+    @inline(always)
+    func eight(_ i: Int) {
+        one(i); one(i + 1); one(i + 2); one(i + 3)
+        one(i + 4); one(i + 5); one(i + 6); one(i + 7)
+    }
+    eight(0); eight(8); eight(16); eight(24); eight(32); eight(40); eight(48)
+    eight(56); eight(64); eight(72); eight(80); eight(88); eight(96); eight(104)
 }
