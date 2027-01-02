@@ -439,7 +439,7 @@ private func sweep(
     markSingles(storage, of: p, from: tail, to: end)
 }
 
-/// Marks each multiple of p in one chunk with an OR of its own, counting from bit `start`.
+/// Marks one chunk, in 64-bit lanes.
 @inline(always)
 private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int, width: Int) {
     if width == 512 {
@@ -466,57 +466,74 @@ private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start
         markLane(&chunk, 1, word: index &* 2 &+ 1, from: start, of: p)
         base.storeBytes(of: chunk, toByteOffset: index &* 16, as: SIMD2<UInt64>.self)
     } else {
-        var word = base.loadUnaligned(fromByteOffset: index &* 8, as: UInt64.self)
-        var bit = firstBit(inWord: index, from: start, of: p)
-        while bit < 64 {
-            word |= (UInt64(1) &<< bit).littleEndian
-            bit &+= p
-        }
-        base.storeBytes(of: word, toByteOffset: index &* 8, as: UInt64.self)
+        let word = base.loadUnaligned(fromByteOffset: index &* 8, as: UInt64.self)
+        base.storeBytes(of: marked(word, word: index, from: start, of: p), toByteOffset: index &* 8, as: UInt64.self)
     }
 }
 
-/// Marks each multiple of p in one 64-bit lane, each with an OR of the whole chunk. The
-/// compiler then keeps the chunk in one piece even when some lanes have no multiple. The
-/// vector types are spelled out because a generic `|` works lane by lane.
+/// Marks each multiple of p in one 64-bit word individually, counting from bit `start`.
+/// Words are little-endian, so bit i is bit i & 7 of byte i >> 3.
 @inline(always)
-private func markLane(_ chunk: inout SIMD8<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
+private func marked(_ value: UInt64, word: Int, from start: Int, of p: Int) -> UInt64 {
+    var value = UInt64(littleEndian: value)
     var bit = firstBit(inWord: word, from: start, of: p)
     while bit < 64 {
-        let mark = (UInt64(1) &<< bit).littleEndian
-        chunk = chunk | SIMD8(
-            lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0,
-            lane == 4 ? mark : 0, lane == 5 ? mark : 0, lane == 6 ? mark : 0, lane == 7 ? mark : 0)
+        value |= 1 &<< bit
         bit &+= p
     }
+    return value.littleEndian
 }
 
+/// The first multiple of p at or after a 64-bit word, as an offset in that word, counting
+/// from bit `start`.
+@inline(always)
+private func firstBit(inWord word: Int, from start: Int, of p: Int) -> Int {
+    let gap = word &* 64 &- start
+    return gap > 0 ? p &- 1 &- Int(UInt(bitPattern: gap &- 1) % UInt(bitPattern: p)) : 0 &- gap
+}
+
+/// Marks the multiples of p in one 64-bit lane of a chunk. Above 64 a lane has at most one,
+/// marked with an OR of the whole chunk, so the compiler keeps the chunk in one piece even
+/// when some lanes have none. It must be no loop, and no generic `|`, which works by lane.
 @inline(always)
 private func markLane(_ chunk: inout SIMD4<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
-    var bit = firstBit(inWord: word, from: start, of: p)
-    while bit < 64 {
+    if p < 64 {
+        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
+        return
+    }
+    let bit = firstBit(inWord: word, from: start, of: p)
+    if bit < 64 {
         let mark = (UInt64(1) &<< bit).littleEndian
         chunk = chunk | SIMD4(lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0)
-        bit &+= p
     }
 }
 
 @inline(always)
 private func markLane(_ chunk: inout SIMD2<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
-    var bit = firstBit(inWord: word, from: start, of: p)
-    while bit < 64 {
+    if p < 64 {
+        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
+        return
+    }
+    let bit = firstBit(inWord: word, from: start, of: p)
+    if bit < 64 {
         let mark = (UInt64(1) &<< bit).littleEndian
         chunk = chunk | SIMD2(lane == 0 ? mark : 0, lane == 1 ? mark : 0)
-        bit &+= p
     }
 }
 
-/// The first multiple of p at or after a 64-bit word, as an offset in that word, counting
-/// from bit `start`. Words are little-endian, so bit i is bit i & 7 of byte i >> 3.
 @inline(always)
-private func firstBit(inWord word: Int, from start: Int, of p: Int) -> Int {
-    let gap = word &* 64 &- start
-    return gap > 0 ? p &- 1 &- Int(UInt(bitPattern: gap &- 1) % UInt(bitPattern: p)) : 0 &- gap
+private func markLane(_ chunk: inout SIMD8<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
+    if p < 64 {
+        chunk[lane] = marked(chunk[lane], word: word, from: start, of: p)
+        return
+    }
+    let bit = firstBit(inWord: word, from: start, of: p)
+    if bit < 64 {
+        let mark = (UInt64(1) &<< bit).littleEndian
+        chunk = chunk | SIMD8(
+            lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0,
+            lane == 4 ? mark : 0, lane == 5 ? mark : 0, lane == 6 ? mark : 0, lane == 7 ? mark : 0)
+    }
 }
 
 /// Calls `body` with 0, 1, 2, … below `count`, as separate calls instead of a loop. The

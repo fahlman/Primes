@@ -1,9 +1,15 @@
-# usage: inspect.sh SOURCE, inside swift:6.4.4: builds and runs the per-factor timing programs, two at a time to save memory.
+# usage: inspect.sh, inside swift:6.4.4: the instructions in marking functions, chunks marked by lane and as a whole.
 set -u
-mkdir /tmp/s; cp experiment/integer-generics/$1.swift /tmp/s/PrimeSieve.swift; echo 'PrimeSieve.table(passes: 4001)' > /tmp/s/main.swift
-s=$SECONDS
-one() { swiftc -O -whole-module-optimization -target-cpu native -D W$1 /tmp/s/*.swift -o /tmp/s/a$1 || echo "BUILD FAILED $1"; }
-one 256 & one 64 & wait; echo "built in $((SECONDS - s)) s"
-for n in 1 2 3; do /tmp/s/a64; /tmp/s/a256; done
-one 512 & one 128 & wait; echo "built in $((SECONDS - s)) s"
-for n in 1 2 3; do /tmp/s/a128; /tmp/s/a512; done
+mkdir /tmp/s
+for v in asm-lanes asm; do
+  sed 's/^    func runSieve() {/    func unused() {} ; func runSieve() { } ; func old() {/' experiment/integer-generics/$v.swift > /tmp/s/$v.swift
+  (cd /tmp/s; swiftc -O -whole-module-optimization -parse-as-library -target-cpu znver5 -c $v.swift -o $v.o && objdump -dr --no-show-raw-insn $v.o > $v.s) &
+done; wait; cd /tmp/s
+body() { awk -v f="<$2>:" '$2 == f { on = 1; next } on && /^$/ { exit } on { print }' $1.s; }
+for v in asm-lanes asm; do for f in w256p67 w256p79 w256p97 w512p67 w512p79 w512p97; do
+  body $v $f > $v.$f
+  if [ "$(wc -l < $v.$f)" -lt 9 ]; then t=$(grep -m1 -o 'R_X86_64_[A-Z0-9]*[[:space:]].*' $v.$f | awk '{ print $2 }' | sed 's/-0x[0-9a-f]*$//'); body $v "$t" > $v.$f; fi
+  grep -v 'R_X86' $v.$f > t; mv t $v.$f
+  echo "count $v $f $(wc -l < $v.$f) instructions: $(awk -F'\t' '{ split($2, a, " "); n[a[1]]++ } END { for (k in n) print n[k], k }' $v.$f | sort -rn | head -10 | tr '\n' ',')"
+done; done
+echo "dump"; grep -n -m1 -A30 'ymm' asm-lanes.w256p79 | cut -c1-110; echo; grep -n -m1 -A16 'ymm' asm.w256p79 | cut -c1-110; echo done
