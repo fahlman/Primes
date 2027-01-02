@@ -11,75 +11,24 @@ func completedPass(limit: Int, offset: Int) -> UInt64 {
     return sieve.withStorage { observe($0, at: offset) }
 }
 
-/// Each worker runs for the full duration. Parallel elapsed times overlap.
-private struct Measurement: Sendable {
+private struct Measurement {
     var passes = 0
     var checksum: UInt64 = 0
     var elapsed: UInt64 = 0
-
-    mutating func include(_ worker: Measurement) {
-        passes += worker.passes
-        checksum &+= worker.checksum
-        elapsed = max(elapsed, worker.elapsed)
-    }
 }
 
-/// Only completed measurements cross threads. All mutable state is private and
-/// protected by the same condition, including the final read. No lock is taken
-/// inside a timed pass.
-private final class Results: @unchecked Sendable {
-    private let condition = NSCondition()
-    private var remaining: Int
-    private var total = Measurement()
-
-    init(workers: Int) {
-        remaining = workers
-    }
-
-    func submit(_ measurement: Measurement) {
-        condition.lock()
-        defer { condition.unlock() }
-        total.include(measurement)
-        remaining -= 1
-        if remaining == 0 { condition.signal() }
-    }
-
-    func waitForAll() -> Measurement {
-        condition.lock()
-        defer { condition.unlock() }
-        while remaining > 0 { condition.wait() }
-        return total
-    }
-}
-
-private struct Benchmark: Sendable {
-    let limit: Int
-    let targetNanoseconds: UInt64
-
-    func run(threads: Int) -> Measurement {
-        if threads == 1 { return measure() }
-
-        // The reported thread count requires a dedicated thread for each run.
-        let results = Results(workers: threads)
-        for _ in 0..<threads {
-            Thread.detachNewThread { results.submit(self.measure()) }
-        }
-        return results.waitForAll()
-    }
-
-    private func measure() -> Measurement {
-        let byteCount = PrimeSieve.storageLayout(for: limit).byteCount
-        var result = Measurement()
-        let start = DispatchTime.now().uptimeNanoseconds
-        repeat {
-            // withStorage passes nil to the observer when the sieve has no bytes.
-            let offset = byteCount == 0 ? 0 : result.passes % byteCount
-            result.checksum &+= completedPass(limit: limit, offset: offset)
-            result.passes += 1
-            result.elapsed = DispatchTime.now().uptimeNanoseconds - start
-        } while result.elapsed < targetNanoseconds
-        return result
-    }
+private func measure(limit: Int, targetNanoseconds: UInt64) -> Measurement {
+    let byteCount = PrimeSieve.storageLayout(for: limit).byteCount
+    var result = Measurement()
+    let start = DispatchTime.now().uptimeNanoseconds
+    repeat {
+        // Cycle through the storage one byte per pass. An empty sieve has no byte to read.
+        let offset = byteCount == 0 ? 0 : result.passes % byteCount
+        result.checksum &+= completedPass(limit: limit, offset: offset)
+        result.passes += 1
+        result.elapsed = DispatchTime.now().uptimeNanoseconds - start
+    } while result.elapsed < targetNanoseconds
+    return result
 }
 
 struct PrimeSieveSwift: ParsableCommand {
@@ -89,32 +38,20 @@ struct PrimeSieveSwift: ParsableCommand {
     private var upperLimit = 1_000_000
 
     @Option(name: [.customLong("time"), .customShort("t")], help: "Minimum running time in seconds.")
-    private var maxTime = 5.0
+    private var minimumTime = 5.0
 
     @Option(name: [.customLong("list-results"), .customShort("l")], help: "List all computed primes.")
     private var listResults = false
 
-    @Option(name: [.customLong("threads")], help: "Threads, each running its own sieves for the full time; 0 selects the active processor count.")
-    private var threads = 1
-
-    func validate() throws {
+    func run() throws {
         guard upperLimit >= 0 else {
             throw ValidationError("The upper limit must be nonnegative.")
         }
-        guard threads >= 0 else {
-            throw ValidationError("The thread count must be nonnegative; 0 selects the active processor count.")
-        }
-        _ = try validatedNanoseconds(for: maxTime)
+        let duration = try validatedNanoseconds(for: minimumTime)
+        try report(measure(limit: upperLimit, targetNanoseconds: duration))
     }
 
-    func run() throws {
-        let benchmark = Benchmark(limit: upperLimit, targetNanoseconds: try validatedNanoseconds(for: maxTime))
-        let threadCount = threads == 0 ? ProcessInfo.processInfo.activeProcessorCount : threads
-        let result = benchmark.run(threads: threadCount)
-        try report(result, threads: threadCount)
-    }
-
-    private func report(_ result: Measurement, threads threadCount: Int) throws {
+    private func report(_ result: Measurement) throws {
         let limit = upperLimit
         let passes = result.passes
         let duration = Double(result.elapsed) / 1_000_000_000
@@ -147,11 +84,11 @@ struct PrimeSieveSwift: ParsableCommand {
         }
         let validation = valid.map { String($0) } ?? "unknown"
         let diagnostic = "Passes: \(passes), Time: \(duration), Avg: \(duration / Double(passes)), "
-            + "Threads: \(threadCount), Limit: \(limit), Count: \(primes.count), "
+            + "Threads: 1, Limit: \(limit), Count: \(primes.count), "
             + "Valid: \(validation), Checksum: \(result.checksum)\n"
         FileHandle.standardError.write(Data(diagnostic.utf8))
-        let label = threadCount == 1 ? "yellowcub_fahlman_striped_UInt8" : "yellowcub_fahlman_striped_UInt8_threaded"
-        print("\(label);\(passes);\(duration);\(threadCount);algorithm=base,faithful=yes,bits=1")
+        let label = "yellowcub_fahlman_striped_UInt8"
+        print("\(label);\(passes);\(duration);1;algorithm=base,faithful=yes,bits=1")
     }
 }
 

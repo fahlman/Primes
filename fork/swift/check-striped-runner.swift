@@ -1,5 +1,5 @@
 // Exercise the compiled striped CLI. A zero duration still runs one complete
-// pass per worker, making the pass and observer totals deterministic.
+// pass, making the pass and observer totals deterministic.
 import Foundation
 
 func check(_ condition: Bool, _ message: String) {
@@ -27,23 +27,30 @@ func run(_ arguments: [String], succeeds: Bool = true) throws -> (output: String
 }
 
 check(CommandLine.arguments.count == 2, "Usage: swift check-striped-runner.swift PATH_TO_STRIPED_EXECUTABLE")
-for threads in [1, 3] {
-    // Bit 3 marks 9 in the first byte (value 8). The exclusive CLI bound omits 11.
-    let (output, log) = try run(["--threads", String(threads), "--time", "0", "-n", "11", "-l", "true"])
-    let fields = output.split(separator: ";")
-    let label = "yellowcub_fahlman_striped_UInt8" + (threads == 1 ? "" : "_threaded")
-    check(fields.count == 5 && fields[0] == label && fields[1] == String(threads)
-          && fields[3] == String(threads) && fields[4] == "algorithm=base,faithful=yes,bits=1\n",
-          "Unexpected benchmark record: \(output)")
-    check(log.hasPrefix("2, 3, 5, 7\nPasses: \(threads), Time: \(fields[2]), ")
-          && log.hasSuffix("Threads: \(threads), Limit: 11, Count: 4, Valid: unknown, Checksum: \(8 * threads)\n"),
-          "Unexpected list or worker totals: \(log)")
+
+func checkPass(_ arguments: [String], expected: String, list: String = "") throws {
+    let (output, log) = try run(arguments + ["--time", "0"])
+    let fields = output.split(separator: ";", omittingEmptySubsequences: false)
+    guard fields.count == 5, fields[0] == "yellowcub_fahlman_striped_UInt8",
+          fields[1] == "1", let seconds = Double(fields[2]), seconds.isFinite, seconds > 0,
+          fields[3] == "1", fields[4] == "algorithm=base,faithful=yes,bits=1\n" else {
+        check(false, "Unexpected benchmark record: \(output)")
+        return
+    }
+    check(log == "\(list)Passes: 1, Time: \(fields[2]), Avg: \(fields[2]), Threads: 1, \(expected)\n",
+          "Unexpected list or diagnostic: \(log)")
 }
-let empty = try run(["-n", "0", "-t", "0"])
-check(empty.diagnostic.hasSuffix("Threads: 1, Limit: 0, Count: 0, Valid: unknown, Checksum: 0\n"),
-      "Unexpected empty sieve: \(empty.diagnostic)")
-for flag in ["--upper-limit", "--threads", "--time"] {
-    let invalid = try run(["\(flag)=-1"], succeeds: false)
-    check(invalid.output.isEmpty && !invalid.diagnostic.isEmpty, "Unexpected output for invalid \(flag)")
+
+// Bit 3 marks 9 in the first byte (value 8). The exclusive CLI bound omits 11.
+try checkPass(["-n", "11", "-l", "true"], expected: "Limit: 11, Count: 4, Valid: unknown, Checksum: 8",
+              list: "2, 3, 5, 7\n")
+try checkPass(["-n", "0"], expected: "Limit: 0, Count: 0, Valid: unknown, Checksum: 0")
+try checkPass([], expected: "Limit: 1000000, Count: 78498, Valid: true, Checksum: 72")
+let help = try run(["--help"])
+check(!help.output.contains("--threads"), "Thread option still advertised")
+for argument in ["--threads=0", "--threads=1", "--threads=3", "--threads=-1",
+                 "--upper-limit=-1", "--time=-1", "--time=nan", "--time=inf", "--time=1e30"] {
+    let invalid = try run([argument], succeeds: false)
+    check(invalid.output.isEmpty && !invalid.diagnostic.isEmpty, "Unexpected output for invalid \(argument)")
 }
-print("Passed striped CLI checks for one and three workers, empty storage and invalid options.")
+print("Passed single-threaded CLI, observer, empty storage, validation and invalid option checks.")

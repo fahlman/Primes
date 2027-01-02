@@ -52,10 +52,9 @@ Two details matter when changing the template or runner.
   On arm64, `markSparseWord(containing:)` marks one bit. The dense `markWord` takes a group, word index,
   first offset and stride, and can mark several bits.
 - In [the runner](../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Sources/PrimeSieveSwift/main.swift),
-  each thread measures its own passes locally. Only the completed measurements
-  enter the shared result, under one lock and after timing. Add passes and
-  checksums, but use the longest duration because the runs overlap. A single
-  thread needs no synchronization.
+  one thread measures whole passes with a monotonic clock. Each pass allocates,
+  initializes, sieves, reads one byte through the observer and frees its storage.
+  A separate sieve supplies the prime count and optional list after timing.
 
 ## Build and verify
 
@@ -71,8 +70,9 @@ sh ./run.sh
 `run.sh` builds the unchanged development benchmark with the canonical sieve and separately compiled observer. It uses `-O -whole-module-optimization`, limit 1,000,000 and at least five seconds; allocation through release is timed. Validation expects 78,498 primes.
 
 After building the striped package in release mode, check the actual executable
-from this directory under the same lock. Zero seconds forces one complete pass
-per thread, so the worker totals and checksum have exact expected values.
+from this directory under the same lock. Zero seconds forces one complete pass,
+so the pass count and checksum have exact expected values. The checker also
+verifies that the removed thread option is rejected.
 
 ```sh
 swift check-striped-runner.swift "$swift_package/.build/release/PrimeSieveSwift"

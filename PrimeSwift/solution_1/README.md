@@ -3,7 +3,6 @@
 ![Algorithm](https://img.shields.io/badge/Algorithm-base-green)
 ![Faithfulness](https://img.shields.io/badge/Faithful-yes-green)
 ![Parallelism](https://img.shields.io/badge/Parallel-no-green)
-![Parallelism](https://img.shields.io/badge/Parallel-yes-green)
 ![Bit count](https://img.shields.io/badge/Bits-1-green)
 ![Bit count](https://img.shields.io/badge/Bits-8-yellowgreen)
 
@@ -44,10 +43,10 @@ swift build -c release -Xswiftc -O -Xswiftc -whole-module-optimization --package
 `run.sh` runs the implementations sequentially. Each run defaults to at least five
 seconds with a limit of 1,000,000. Use an executable's `--help` for its options.
 
-The striped executable also supports `--threads N` (`0` selects all active
-processors). Each worker runs independent sieves. `run.sh` follows the
-single-threaded run with 4 threads when available, then half-machine and
-full-machine counts when greater than 4.
+The striped executable uses one thread. It writes one benchmark record to
+standard output and sends the prime count, validation and checksum to standard
+error. Each timed pass starts with a fresh sieve. A separate pass after timing
+checks the result.
 
 Or use Docker:
 
@@ -61,19 +60,16 @@ that runs it.
 
 Striped [generation](PrimeSwift_1bitStriped_u8/Tools/generate-dense.swift) and
 [verification](PrimeSwift_1bitStriped_u8/Tools/Verify.swift) commands are documented
-in their source files; edit the [template](PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in)
+in their source files. Edit the [template](PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in)
 for sieve changes.
 
 ## Output
 
-Historical example of the output format from an earlier revision on an Apple M4 Pro
+Single-threaded records from an earlier revision on an Apple M4 Pro
 (macOS 26.6.2, Swift 6.3.3, 14 active processors):
 
 ```text
 yellowcub_1bit_UInt8;14909;5.0002559423446655;1;algorithm=base,faithful=yes,bits=1
 yellowcub_fahlman_striped_UInt8;134395;5.000032708;1;algorithm=base,faithful=yes,bits=1
-yellowcub_fahlman_striped_UInt8_threaded;500783;5.000035792;4;algorithm=base,faithful=yes,bits=1
-yellowcub_fahlman_striped_UInt8_threaded;839613;5.000039125;7;algorithm=base,faithful=yes,bits=1
-yellowcub_fahlman_striped_UInt8_threaded;1329486;5.000046167;14;algorithm=base,faithful=yes,bits=1
 j-f1_yellowcub_bool;16720;5.000118970870972;1;algorithm=base,faithful=yes,bits=8
 ```
