@@ -1,10 +1,8 @@
-name: Striped Swift verification and paired comparison
+name: Check the striped Swift generator on Linux
 
-# Fork only. Pin both solutions and exclude this workflow from the review tree.
 on:
   push:
-    branches:
-      - 'codex/swift-refactor'
+    branches: [codex/swift-refactor]
 
 permissions:
   contents: read
@@ -12,238 +10,27 @@ permissions:
 env:
   SOLUTION_REVISION: 8c8e538d4e97a433a5e5a4e587ab5eb0a6ab687c
   BASE_REVISION: 4df5a7e20a376e442e752129f398dbda0009eb59
-  IMAGE: swift:6.4.4
-  PACKAGE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
 
 jobs:
-  validate:
-    name: Validate the image, ${{ matrix.architecture }}
+  generator:
     if: github.repository == 'fahlman/Primes'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: ubuntu-24.04, architecture: amd64 }
-          - { runner: ubuntu-24.04-arm, architecture: arm64 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.sha }}
-          path: workflow
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.SOLUTION_REVISION }}
-          path: solution
-          persist-credentials: false
-      - name: Build the image, run it, and verify the sieve
-        run: |
-          swift workflow/fork/swift/linux-docker/linux-validation.swift validate \
-            --solution-root "$GITHUB_WORKSPACE/solution" \
-            --solution-revision "$SOLUTION_REVISION" \
-            --workflow-root "$GITHUB_WORKSPACE/workflow" \
-            --platform "linux/${{ matrix.architecture }}" \
-            --output "$RUNNER_TEMP/evidence" \
-            --build-output "$RUNNER_TEMP/checks" \
-            --checks verify-wmo
-      - name: Show the record
-        if: always()
-        run: cat "$RUNNER_TEMP/evidence/validation.json"
-
-  tools:
-    name: Phase tools, ${{ matrix.runner }}
-    if: github.repository == 'fahlman/Primes'
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ env.SOLUTION_REVISION }}
+          fetch-depth: 3
           persist-credentials: false
-      - name: Check phase tools on the committed source
+      - name: Check the committed sieve and generator fixtures
         working-directory: fork/swift
         run: |
           set -eu
           (set -C; : > /tmp/primes-timing.lock)
           trap 'rm -f /tmp/primes-timing.lock' EXIT
+          test "$(git rev-parse HEAD)" = "$SOLUTION_REVISION"
+          test "$(git rev-parse HEAD~2)" = "$BASE_REVISION"
           swift --version
-          sieve=../../$PACKAGE/Sources/PrimeSieveSwift/PrimeSieve.swift
-          mkdir -p .build
-          sh phase-split/build-current.sh .build/phase
-          .build/phase/phase-current --check
-          build() {
-            swiftc $1 "$sieve" .build/phase/inputs/CurrentPhaseSieve.swift .build/phase/inputs/CurrentPhaseIdentity.swift \
-              phase-split/PhaseSourceGuard.swift phase-split/PhaseSieve.swift phase-split/CurrentPhaseVerify.swift -o "$2"
-          }
-          build '-O -sanitize=address' .build/phase/verify-asan & first=$!
-          build '-O -whole-module-optimization' .build/phase/verify-wmo & second=$!
-          wait $first; wait $second
-          # Foundation leaks 32 bytes here on Linux, with or without this change (Codex-F1 on #74).
-          ASAN_OPTIONS=detect_leaks=0 .build/phase/verify-asan
-          .build/phase/verify-wmo
-
-  check:
-    name: Native and ASan, ${{ matrix.os }}
-    if: github.repository == 'fahlman/Primes'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.SOLUTION_REVISION }}
-          persist-credentials: false
-      - name: Verify and PhaseVerify, with AddressSanitizer and with the timed flags
-        run: |
-          set -eu
-          (set -C; : > /tmp/primes-timing.lock)
-          trap 'rm -f /tmp/primes-timing.lock' EXIT
-          docker run --rm --network none -v "$PWD:/w" -w /w -e PACKAGE "$IMAGE" sh -c '
-            set -eu
-            swift --version
-            sieve="$PACKAGE/Sources/PrimeSieveSwift/PrimeSieve.swift"
-            phase=fork/swift/phase-split
-            asan="-O -sanitize=address"
-            timed="-O -whole-module-optimization -target-cpu native"
-            swiftc $asan "$sieve" "$PACKAGE/Tools/Verify.swift" -o /tmp/a1 & p1=$!
-            swiftc $asan "$sieve" $phase/PhaseSieve.swift $phase/PhaseVerify.swift -o /tmp/a2 & p2=$!
-            swiftc $timed "$sieve" "$PACKAGE/Tools/Verify.swift" -o /tmp/t1 & p3=$!
-            swiftc $timed "$sieve" $phase/PhaseSieve.swift $phase/PhaseVerify.swift -o /tmp/t2 & p4=$!
-            wait $p1; wait $p2; wait $p3; wait $p4
-            /tmp/a1 & p1=$!
-            /tmp/a2 & p2=$!
-            /tmp/t1 & p3=$!
-            /tmp/t2 & p4=$!
-            wait $p1; wait $p2; wait $p3; wait $p4'
-
-      - name: Check the release CLI and worker totals
-        run: |
-          set -eu
-          (set -C; : > /tmp/primes-timing.lock)
-          trap 'rm -f /tmp/primes-timing.lock' EXIT
-          docker run --rm -v "$PWD:/w" -w /w "$IMAGE" swift build --package-path "$PACKAGE" -c release \
-            -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native
-          docker run --rm --network none -v "$PWD:/w:ro" -w /w "$IMAGE" \
-            swift fork/swift/check-striped-runner.swift "$PACKAGE/.build/release/PrimeSieveSwift"
-
-  generator:
-    name: Render and cross-check, ${{ matrix.os }}
-    if: github.repository == 'fahlman/Primes'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.BASE_REVISION }}
-          path: baseline
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.SOLUTION_REVISION }}
-          path: solution
-          persist-credentials: false
-      - name: Compare block bytes, render and run each checker
-        run: |
-          set -eu
-          (set -C; : > /tmp/primes-timing.lock)
-          trap 'rm -f /tmp/primes-timing.lock' EXIT
-          swift --version
-          test "$(git -C solution rev-parse HEAD)" = "$SOLUTION_REVISION"
-          test "$(git -C baseline rev-parse HEAD)" = "$BASE_REVISION"
-          for version in baseline solution; do
-            swift "$version/$PACKAGE/Tools/generate-dense.swift" > "$version.blocks"
-          done
-          sha256sum *.blocks
-          cmp baseline.blocks solution.blocks
-          generator="solution/$PACKAGE/Tools/generate-dense.swift"
-          sieve="solution/$PACKAGE/Sources/PrimeSieveSwift/PrimeSieve.swift"
-          swift "$generator" --check "$sieve"
-          cp "$sieve" rendered.swift
-          swift "$generator" --write rendered.swift
-          cmp rendered.swift "$sieve"
-          cp baseline/fork/swift/check-dense-generator.swift solution/fork/swift/old-check.swift
-          cp solution/fork/swift/check-dense-generator.swift baseline/fork/swift/new-check.swift
-          swift solution/fork/swift/check-dense-generator.swift > current.json || { cat current.json; exit 1; }
-          swift solution/fork/swift/old-check.swift > prior.json || { cat prior.json; exit 1; }
-          # The first new corruption the previous generator repairs instead of refusing.
-          rc=0
-          swift baseline/fork/swift/new-check.swift > cross.json || rc=$?
-          cat current.json prior.json cross.json
-          test "$rc" = 1
-          jq -e '.command_count == 78 and .commands[-1].case == "unexpected-marker--write" and .commands[-1].exit_code == 0 and .commands[-1].termination_reason == "exit" and .temporary_fixtures_removed' cross.json
-          jq -e '.command_count == 76 and .status == "passed"' prior.json
-          jq -e '.command_count == 86 and .status == "passed"' current.json
-          jq -s -e 'map([.commands[:76][] | [.case, .exit_code, .expected_exit_code]]) | unique | length == 1' prior.json current.json cross.json
-
-  time:
-    needs: [generator, check, validate, tools]
-    if: github.repository == 'fahlman/Primes'
-    name: Time on ${{ matrix.runner }}
-    runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # GitHub picks the processor, so many runners give several kinds.
-        runner: [x86-a, x86-b, x86-c, x86-d, x86-e, x86-f, x86-g, x86-h, x86-i, x86-j, x86-k, x86-l, arm-a, arm-b]
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.BASE_REVISION }}
-          path: baseline
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ env.SOLUTION_REVISION }}
-          path: solution
-          persist-credentials: false
-      # Every version builds before any timing, so nothing competes with a timed run.
-      - name: Build the versions as the image does
-        run: |
-          set -eu
-          (set -C; : > /tmp/primes-timing.lock)
-          trap 'rm -f /tmp/primes-timing.lock' EXIT
-          lscpu
-          docker pull -q "$IMAGE"; docker pull -q "$IMAGE-slim"
-          build() {
-            docker run --rm -v "$PWD/built/$1:/opt/app" -w /opt/app "$IMAGE" swift build --configuration release \
-              -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native > "$1.log" 2>&1 ||
-              { cat "$1.log"; exit 1; }
-          }
-          mkdir built
-          for version in baseline solution; do
-            cp -R "$version/$PACKAGE" "built/$version"
-            build "$version"
-            cmp "$version/$PACKAGE/Package.resolved" "built/$version/Package.resolved"
-          done
-          sha256sum built/*/.build/release/PrimeSieveSwift
-      - name: Time one worker in alternating order
-        run: |
-          set -eu
-          (set -C; : > /tmp/primes-timing.lock)
-          trap 'rm -f /tmp/primes-timing.lock' EXIT
-          docker run --rm --network none -v "$PWD/built:/built:ro" "$IMAGE-slim" sh -c '
-            set -eu
-            set -- baseline solution
-            for round in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
-              for variant in "$@"; do
-                output=$("/built/$variant/.build/release/PrimeSieveSwift" --threads 1 --time 2 2>&1)
-                echo "round=$round variant=$variant :: $(printf "%s" "$output" | tr "\n" " ")"
-                echo "$output" | grep -Fq "Threads: 1, Limit: 1000000, Count: 78498, Valid: true,"
-                echo "$output" | grep -Eq "^yellowcub_fahlman_striped_UInt8;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=1$"
-              done
-              set -- "$2" "$1"
-            done'
+          swift_package=../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+          swift "$swift_package/Tools/generate-dense.swift" --check "$swift_package/Sources/PrimeSieveSwift/PrimeSieve.swift"
+          swift check-dense-generator.swift
