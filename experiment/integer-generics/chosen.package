@@ -1,0 +1,49 @@
+// swift-tools-version:5.7
+// The swift-tools-version declares the minimum version of Swift required to build this package.
+
+import Foundation
+import PackageDescription
+
+// The image builds for the processor it is built on, and Linux describes that one here.
+let processor = (try? String(contentsOfFile: "/proc/cpuinfo", encoding: .utf8)) ?? ""
+
+/// The chunks that measured fastest for factors above 64, where they aren't the default.
+var chunks: [SwiftSetting] = []
+if processor.contains("AuthenticAMD") && processor.contains("cpu family\t: 26\n") {
+    // AMD Zen 5 loads and stores 512 bits at once.
+    chunks = [.define("CHUNKS_512")]
+} else if processor.contains("GenuineIntel") && processor.contains(" avx512f") {
+    chunks = [.define("CHUNKS_TO_255")]
+}
+
+let package = Package(
+    name: "PrimeSieveSwift",
+    platforms: [.macOS(.v10_15)],
+    products: [
+        .executable(
+            name: "PrimeSieveSwift",
+            targets: ["PrimeSieveSwift"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser", from: "0.0.1")
+    ],
+    targets: [
+        // The observer stays opaque to the executable's optimizer. Do not enable
+        // cross-module optimization when building this package.
+        .target(
+            name: "BenchmarkObserver",
+            swiftSettings: [
+                .unsafeFlags(["-disable-cmo"], .when(configuration: .release)),
+            ]),
+        .executableTarget(
+            name: "PrimeSieveSwift",
+            dependencies: [
+                "BenchmarkObserver",
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ],
+            swiftSettings: chunks + [
+                .unsafeFlags(["-whole-module-optimization", "-disable-cmo"], .when(configuration: .release)),
+                .unsafeFlags(["-enable-experimental-feature", "BuiltinModule"]),
+            ]),
+    ]
+)

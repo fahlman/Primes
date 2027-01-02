@@ -16,12 +16,14 @@ func replace(_ original: String, with replacement: String, count: Int = 1) {
     code = parts.joined(separator: replacement)
 }
 
-// Only the hand-written helpers perform ORs. A new marking site needs a hook.
-precondition(code.components(separatedBy: "|").count - 1 == 13)
+// Only the hand-written helpers perform ORs. A new marking site needs a hook. One `|` is
+// in a comment and two are in a condition; the vector ORs are calls.
+precondition(code.components(separatedBy: "|").count - 1 == 15)
+precondition(code.components(separatedBy: "Builtin.or_").count - 1 == 2)
 let candidate = "if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {"
 replace(candidate, with: candidate + "\n                trace.begin(p)\n                traced = UnsafeMutableRawPointer(storage)")
 let single = "storage[bit >> 3] |= UInt8(1) << (bit & 7)"
-replace(single, with: "trace.mark(bit); " + single, count: 2)
+replace(single, with: "trace.mark(bit, .single); " + single)
 
 // Use the actual byte index and mask, including each of the eight sparse lanes.
 for lane in 0..<8 {
@@ -29,24 +31,28 @@ for lane in 0..<8 {
     let update = "bytes[\(byte)] |= m\(lane)"
     replace(update, with: "trace.byte(\(byte), m\(lane)); " + update)
 }
-let sparse = "let marked = value | 1 &<< UInt64(truncatingIfNeeded: bit)"
-replace(sparse, with: "trace.mark(wordOffset * 8 + (bit & 63)); " + sparse)
 
-// Chunks are marked through a pointer to their group, so record the group's first bit
-// in the allocation before its chunks are marked.
-let chunks = "        writeOut(p"
-replace(chunks, with: "        tracedBit = traced.distance(to: base) * 8\n" + chunks)
-replace("value |= 1 &<< bit", with: "trace.mark(tracedBit + 64 * word + bit); value |= 1 &<< bit")
-let spaced = "let marked = value | 1 << bit"
-replace(spaced, with: "trace.mark((traced.distance(to: group) + word * 8) * 8 + bit); " + spaced)
-
-// Require actual coverage of the two formerly out-of-order local paths.
-let armGroup = "markSparseWord(containing: bit)"
-replace(armGroup, with: "trace.armGroups += 1; " + armGroup)
-let wideTail = "markChunks(group, 0, count: chunks, from: 0)"
-replace(wideTail, with: "if chunks >= 2 { trace.wideTails += 1 }; " + wideTail)
+// Chunks are marked through a pointer to their group, so record the bit in the allocation
+// that their offsets count from.
+for load in ["var chunk = base.loadUnaligned(fromByteOffset: index &* 32",
+             "let word = base.loadUnaligned(fromByteOffset: index &* 8"] {
+    let path = load.hasPrefix("var") ? ".lane" : ".word"
+    replace(load, with: "tracedBit = traced.distance(to: base) * 8; tracedPath = \(path)\n        " + load)
+}
+replace("value |= 1 &<< bit", with: "trace.mark(tracedBit + 64 * word + bit, tracedPath); value |= 1 &<< bit")
+let whole = "var chunk = base.loadUnaligned(fromByteOffset: index &* (width / 8)"
+replace(whole, with: "tracedBit = (traced.distance(to: base) + index * (width / 8)) * 8\n        " + whole)
+// Read a vector mark's one bit, and the result of its OR, from the vectors themselves.
+let vector = "chunk = unsafeBitCast(marked, to: Vector.self)"
+replace(vector, with: "trace.vector(tracedBit, mark, onto: chunk, unsafeBitCast(marked, to: Vector.self)); " + vector)
+let spacedWord = "let marked = value | 1 &<< (bit & 63)"
+replace(spacedWord, with: "trace.mark((traced.distance(to: group) + (bit >> 6) * 8) * 8 + (bit & 63), .spaced); " + spacedWord)
+let spacedByte = "group[bit &>> 3] |= 1 &<< (bit & 7)"
+replace(spacedByte, with: "trace.mark((traced.distance(to: UnsafeMutableRawPointer(group)) + (bit >> 3)) * 8 + (bit & 7), .spaced); " + spacedByte)
 
 code += #"""
+
+private enum Path: Int, CaseIterable { case single, lane, word, vector, spaced, sparse }
 
 private struct MarkTrace {
     let limit: Int
@@ -54,8 +60,7 @@ private struct MarkTrace {
     var expected = 0
     var end = 0
     var count = 0
-    var armGroups = 0
-    var wideTails = 0
+    var paths = [Int](repeating: 0, count: Path.allCases.count)
     var factorsOf45 = [Int]()
 
     // Trial division keeps this independent of the sieve's candidate bits.
@@ -78,17 +83,28 @@ private struct MarkTrace {
         end = p < 64 ? odds : ((odds + 7) / 8) * 8
     }
 
-    mutating func mark(_ bit: Int) {
+    // The hooks stay calls, or hundreds of copies of them would be compiled.
+    @inline(never)
+    mutating func mark(_ bit: Int, _ path: Path) {
         precondition(bit == expected && bit < end,
                      "At limit \(limit), factor \(factor): expected bit \(expected), got \(bit)")
         expected += factor
         if bit == 21 { factorsOf45.append(factor) }
         count += 1
+        paths[path.rawValue] += 1
     }
 
+    @inline(never)
     mutating func byte(_ index: Int, _ mask: UInt8) {
         precondition(mask.nonzeroBitCount == 1)
-        mark(index * 8 + mask.trailingZeroBitCount)
+        mark(index * 8 + mask.trailingZeroBitCount, .sparse)
+    }
+
+    @inline(never)
+    mutating func vector<V: SIMD>(_ start: Int, _ mark: V, onto chunk: V, _ marked: V) where V.Scalar == UInt64 {
+        let lanes = mark.indices.filter { mark[$0] != 0 }
+        precondition(lanes.count == 1 && mark[lanes[0]].nonzeroBitCount == 1 && marked == chunk | mark)
+        self.mark(start + 64 * lanes[0] + UInt64(littleEndian: mark[lanes[0]]).trailingZeroBitCount, .vector)
     }
 
     func finish() {
@@ -100,34 +116,44 @@ private struct MarkTrace {
 private var trace = MarkTrace(limit: 0)
 private nonisolated(unsafe) var traced = UnsafeMutableRawPointer(bitPattern: 1)!
 private nonisolated(unsafe) var tracedBit = 0
+private nonisolated(unsafe) var tracedPath = Path.lane
+var totalPaths = [Int](repeating: 0, count: Path.allCases.count)
 var totalMarks = 0
 var limits = Set(-2...512)
-// Exercise word, lane, chunk and group boundaries, including short tails,
-// all sparse mask residues and the transition to arm64's four-word loop.
+// Exercise word, chunk and group boundaries, including short tails.
 for p in stride(from: 3, through: 271, by: 2) {
-    for width in [64, 128, 256] {
+    for width in [8, 64, 256, 512] {
         let boundary = ((p * p - 3) / 2 / width + p) * width
         for delta in [-1, 0, 1] { limits.insert(2 * (boundary + delta) + 3) }
     }
 }
-limits.formUnion([65_535, 65_536, 66_049, 99_991, 1_000_000, 1_000_003])
+for p in stride(from: 273, through: 997, by: 2) {
+    for width in [8, 64] {
+        let boundary = ((p * p - 3) / 2 / width + p) * width
+        for delta in [-1, 0, 1] { limits.insert(2 * (boundary + delta) + 3) }
+    }
+}
+// The factors above 997 start at limit 1,018,081.
+limits.formUnion([65_535, 65_536, 66_049, 99_991, 1_000_000, 1_000_003, 1_018_080, 1_018_081, 1_100_003, 2_000_003, 10_000_019])
 for limit in limits.sorted() {
     trace = MarkTrace(limit: limit)
     PrimeSieve(limit: limit).runSieve()
     trace.finish()
     if limit >= 45 { precondition(trace.factorsOf45 == [3, 5]) }
     if limit == 1_000_000 {
-        #if arch(arm64)
-        precondition(trace.armGroups > 0)
-        print("Arm four-word groups checked at one million: \(trace.armGroups)")
-        #else
-        precondition(trace.wideTails > 0)
-        print("Multi-chunk wide tails checked at one million: \(trace.wideTails)")
-        #endif
+        print("Marks at one million by path: \(Path.allCases.map { "\($0) \(trace.paths[$0.rawValue])" }.joined(separator: ", "))")
         print("45 marked by \(trace.factorsOf45)")
     }
     totalMarks += trace.count
+    for path in Path.allCases { totalPaths[path.rawValue] += trace.paths[path.rawValue] }
 }
+// Every way to mark that this processor uses must have run, and no other.
+#if arch(arm64)
+let unused = Path.vector
+#else
+let unused = Path.word
+#endif
+for path in Path.allCases { precondition((totalPaths[path.rawValue] == 0) == (path == unused), "Unexpected use of \(path)") }
 print("Verified ascending factor and mark order at \(limits.count) limits, \(totalMarks) marks.")
 """#
 try Data(code.utf8).write(to: destination, options: .withoutOverwriting)

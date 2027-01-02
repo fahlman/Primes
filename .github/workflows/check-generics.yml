@@ -33,6 +33,12 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
         part: [verify, phases, order, current, runner]
         version: ${{ fromJSON(needs.versions.outputs.list) }}
+        # arm64 has one setting, and the package picks its own on x86-64.
+        exclude:
+          - { runner: ubuntu-24.04-arm, version: chosen512 }
+          - { runner: ubuntu-24.04-arm, version: chosen255 }
+          - { part: runner, version: chosen512 }
+          - { part: runner, version: chosen255 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -43,5 +49,5 @@ jobs:
           persist-credentials: false
       - run: |
           lscpu | grep 'Model name'
-          sha256sum experiment/integer-generics/${{ matrix.version }}.swift
+          sha256sum experiment/integer-generics/chosen.*
           docker run --rm -v "$PWD:/w" -w /w swift:6.4.4 bash experiment/integer-generics/check.sh ${{ matrix.version }} ${{ matrix.part }}
