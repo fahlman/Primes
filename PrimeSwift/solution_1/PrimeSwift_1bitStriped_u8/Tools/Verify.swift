@@ -157,8 +157,7 @@ struct Verify {
             }
         }
 
-        // Every limit within 1,000 of the benchmark's, where sweeps in both directions
-        // outgrow an L1 data cache.
+        // Every limit within 1,000 of the benchmark's to vary the final partial group.
         for limit in 999_000...1_001_000 { check(limit) }
 
         // Seeded random limits, and the large limits with their known counts.

@@ -44,7 +44,6 @@ final class PrimeSieve {
     }
 
     func runSieve() {
-        var descending = false
         var p = 3
 
         // The bit of p * p. Consecutive odd squares differ by 4p + 4, so their bits by 2p + 2.
@@ -52,18 +51,18 @@ final class PrimeSieve {
         while square < oddCount {
             let candidate = (p - 3) / 2
             if storage[candidate >> 3] & (UInt8(1) << (candidate & 7)) == 0 {
-                // Finish one factor at a time. Reverse alternate sweeps to reuse
-                // the cache lines most recently touched by the previous factor.
+                // Test every odd candidate here. Generated cases include composites
+                // such as 9 so the code never needs a precomputed list of primes.
+                // Finish p², p² + 2p, … in ascending order before testing the next p.
                 if p < 32 {
-                    markDenseMultiples(of: p, from: square, using: .wide, descending: descending)
+                    markDenseMultiples(of: p, from: square, using: .wide)
                 } else if p < 64 {
-                    markDenseMultiples(of: p, from: square, using: .word, descending: descending)
+                    markDenseMultiples(of: p, from: square, using: .word)
                 } else if p < 112 {
-                    markDenseMultiples(of: p, from: square, using: .vector, descending: descending)
+                    markDenseMultiples(of: p, from: square, using: .vector)
                 } else {
-                    markSparseMultiples(of: p, from: square, descending: descending)
+                    markSparseMultiples(of: p, from: square)
                 }
-                descending.toggle()
             }
             square += 2 * p + 2
             p += 2
@@ -75,14 +74,6 @@ final class PrimeSieve {
         let start: Int
         let stop: Int
         let stride: Int
-
-        @inline(__always)
-        init(from first: Int, groups: Int, groupBytes: Int, descending: Bool) {
-            let end = first + groups * groupBytes
-            start = descending ? end - groupBytes : first
-            stop = descending ? first - groupBytes : end
-            stride = descending ? -groupBytes : groupBytes
-        }
     }
 
     /// Marks single multiples of p from bit `start` up to bit `end`.
@@ -99,9 +90,9 @@ final class PrimeSieve {
     /// On arm64, updating 64-bit words measured faster than updating bytes.
     /// Beyond the generated range each group marks four distinct full words.
     /// Only single-byte marks can touch the partial word at the end.
-    private func markSparseMultiples(of p: Int, from square: Int, descending: Bool) {
+    private func markSparseMultiples(of p: Int, from square: Int) {
         if p < 256 {
-            markDenseMultiples(of: p, from: square, using: .spaced, descending: descending)
+            markDenseMultiples(of: p, from: square, using: .spaced)
             return
         }
 
@@ -112,21 +103,16 @@ final class PrimeSieve {
         let length = 4 * p
         let tail = first + groups * length
 
-        if descending { markSingles(of: p, from: tail, to: byteCount << 3) }
-
-        // Wrapping arithmetic changes no result here; it only drops overflow checks.
-        var bit = descending ? tail - length : first
-        let stop = descending ? first - length : tail
-        let step = descending ? -length : length
-        while bit != stop {
-            markSparseWord(containing: bit &+ 3 &* p)
-            markSparseWord(containing: bit &+ 2 &* p)
-            markSparseWord(containing: bit &+ p)
+        // Each group fits in the complete words before wordEnd.
+        var bit = first
+        while bit < tail {
             markSparseWord(containing: bit)
-            bit &+= step
+            markSparseWord(containing: bit &+ p)
+            markSparseWord(containing: bit &+ 2 &* p)
+            markSparseWord(containing: bit &+ 3 &* p)
+            bit &+= length
         }
-
-        if !descending { markSingles(of: p, from: tail, to: byteCount << 3) }
+        markSingles(of: p, from: tail, to: byteCount << 3)
     }
 
     /// Marks one multiple through the 64-bit word that holds it.
@@ -144,26 +130,24 @@ final class PrimeSieve {
     /// a group of eight per iteration, each with its own single-bit mask. The first
     /// multiple, p², falls at bit offset 7 when p ≡ 1 or 7 (mod 8) and at 3 when
     /// p ≡ 3 or 5, which fixes the masks; these four cases cover every odd factor.
-    private func markSparseMultiples(of p: Int, from square: Int, descending: Bool) {
+    private func markSparseMultiples(of p: Int, from square: Int) {
         switch p & 7 {
         case 1:
-            markSparseGroups(of: p, from: square, descending, 0x80, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40)
+            markSparseGroups(of: p, from: square, 0x80, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40)
         case 3:
-            markSparseGroups(of: p, from: square, descending, 0x08, 0x40, 0x02, 0x10, 0x80, 0x04, 0x20, 0x01)
+            markSparseGroups(of: p, from: square, 0x08, 0x40, 0x02, 0x10, 0x80, 0x04, 0x20, 0x01)
         case 5:
-            markSparseGroups(of: p, from: square, descending, 0x08, 0x01, 0x20, 0x04, 0x80, 0x10, 0x02, 0x40)
+            markSparseGroups(of: p, from: square, 0x08, 0x01, 0x20, 0x04, 0x80, 0x10, 0x02, 0x40)
         default: // p & 7 == 7
-            markSparseGroups(of: p, from: square, descending, 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01)
+            markSparseGroups(of: p, from: square, 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01)
         }
     }
 
-    /// Marks all groups of eight multiples of p, and the up to seven multiples after
-    /// the last whole group. Each multiple gets its own OR, in address order for the
-    /// direction of the sweep. Marking runs to the end of the last byte, so it can
-    /// set padding bits past the last candidate; enumeration ignores them.
+    /// Mark groups of eight in ascending order, then up to seven remaining
+    /// multiples. Enumeration ignores any padding bits in the last byte.
     @inline(__always)
     private func markSparseGroups(
-        of p: Int, from first: Int, _ descending: Bool,
+        of p: Int, from first: Int,
         _ m0: UInt8, _ m1: UInt8, _ m2: UInt8, _ m3: UInt8,
         _ m4: UInt8, _ m5: UInt8, _ m6: UInt8, _ m7: UInt8
     ) {
@@ -184,36 +168,19 @@ final class PrimeSieve {
 
         // Wrapping additions change no result here; they only drop overflow checks.
         var byte = first >> 3
-        if descending {
-            markSingles(of: p, from: tail, to: byteCount << 3)
-            let stop = byte - p
-            byte = stop + groups * p
-            while byte != stop {
-                bytes[byte &+ r7] |= m7
-                bytes[byte &+ r6] |= m6
-                bytes[byte &+ r5] |= m5
-                bytes[byte &+ r4] |= m4
-                bytes[byte &+ r3] |= m3
-                bytes[byte &+ r2] |= m2
-                bytes[byte &+ r1] |= m1
-                bytes[byte] |= m0
-                byte &-= p
-            }
-        } else {
-            let stop = byte + groups * p
-            while byte != stop {
-                bytes[byte] |= m0
-                bytes[byte &+ r1] |= m1
-                bytes[byte &+ r2] |= m2
-                bytes[byte &+ r3] |= m3
-                bytes[byte &+ r4] |= m4
-                bytes[byte &+ r5] |= m5
-                bytes[byte &+ r6] |= m6
-                bytes[byte &+ r7] |= m7
-                byte &+= p
-            }
-            markSingles(of: p, from: tail, to: byteCount << 3)
+        let stop = byte + groups * p
+        while byte != stop {
+            bytes[byte] |= m0
+            bytes[byte &+ r1] |= m1
+            bytes[byte &+ r2] |= m2
+            bytes[byte &+ r3] |= m3
+            bytes[byte &+ r4] |= m4
+            bytes[byte &+ r5] |= m5
+            bytes[byte &+ r6] |= m6
+            bytes[byte &+ r7] |= m7
+            byte &+= p
         }
+        markSingles(of: p, from: tail, to: byteCount << 3)
     }
     #endif
 
@@ -238,14 +205,15 @@ final class PrimeSieve {
     }
 
     /// A complete group spans p chunks. First mark up to the next aligned multiple,
-    /// then sweep whole groups in the requested direction and handle the remainder.
+    /// then mark consecutive whole groups and finally the remaining multiples.
     @inline(__always)
     private func markDenseMultiples(
-        of p: Int, from square: Int, using schedule: Schedule, descending: Bool
+        of p: Int, from square: Int, using schedule: Schedule
     ) {
         let chunkBits = schedule.chunkBits
-        // Factors above 64 mark through the entire last allocated byte, including
-        // padding (for example 1,000,001 is marked by factor 101).
+        // Preserve the observer's byte values, including padding. Small factors
+        // stop at the last candidate. Larger ones mark through the last byte
+        // (for example, 101 marks 1,000,001 when the limit is one million).
         let bitEnd = p < 64 ? oddCount : byteCount << 3
 
         // Odd p is coprime to the chunk size. At least one of the first
@@ -266,10 +234,8 @@ final class PrimeSieve {
         // chunks, and the next multiple starts the next group of p chunks. Fewer than
         // p complete chunks remain after the last group, plus any partial one.
         let groups = (bitEnd / chunkBits - bit / chunkBits) / p
-        let sweep = Sweep(from: bit >> 3, groups: groups, groupBytes: chunkBits / 8 * p, descending: descending)
         let tail = bit + groups * chunkBits * p
-
-        if descending { markTail() }
+        let sweep = Sweep(start: bit >> 3, stop: tail >> 3, stride: chunkBits / 8 * p)
         switch schedule {
         case .wide: markWideGroups(of: p, sweep)
         case .word: markWordGroups(of: p, sweep)
@@ -278,21 +244,17 @@ final class PrimeSieve {
         case .spaced: markSpacedGroups(of: p, sweep)
         #endif
         }
-        if !descending { markTail() }
 
-        /// Only the wide schedule benefits from finishing in whole chunks,
-        /// and only outside arm64. The final incomplete chunk always uses singles.
-        @inline(__always)
-        func markTail() {
-            #if arch(arm64)
-            markSingles(of: p, from: tail, to: bitEnd)
-            #else
-            guard chunkBits == 256 else { return markSingles(of: p, from: tail, to: bitEnd) }
-            let chunks = bitEnd / 256 - tail / 256
-            markWideTail(of: p, at: tail >> 3, chunks: chunks)
-            markSingles(of: p, from: tail + (256 * chunks + p - 1) / p * p, to: bitEnd)
-            #endif
-        }
+        // Only the non-arm64 wide path handles whole chunks in the tail.
+        // The last incomplete chunk always uses individual marks.
+        #if arch(arm64)
+        markSingles(of: p, from: tail, to: bitEnd)
+        #else
+        guard chunkBits == 256 else { return markSingles(of: p, from: tail, to: bitEnd) }
+        let chunks = bitEnd / 256 - tail / 256
+        markWideTail(of: p, at: tail >> 3, chunks: chunks)
+        markSingles(of: p, from: tail + (256 * chunks + p - 1) / p * p, to: bitEnd)
+        #endif
     }
 
     /// Marks the multiples of p from p² up to the first that falls on a 256-bit boundary,
@@ -2002,312 +1964,267 @@ final class PrimeSieve {
     }
 
     #if !arch(arm64)
-    /// Marks the multiples of p in the first `chunks` chunks of a group, fewer than p,
-    /// from the last of those chunks down.
+    /// Mark the first `chunks` whole chunks in increasing order, stopping
+    /// before the partial chunk. Fewer than p whole chunks remain.
     private func markWideTail(of p: Int, at offset: Int, chunks: Int) {
         let group = UnsafeMutableRawPointer(storage) + offset
         // BEGIN GENERATED TAIL 256
         switch p {
         case 3:
-            switch chunks {
-            case 2: markWideWord(group, 1, first: 2, 1, 0, 2, step: 3); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 2, 1, 0, step: 3)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 2, 1, 0, step: 3) }
+            if chunks > 1 { markWideWord(group, 1, first: 2, 1, 0, 2, step: 3) }
         case 5:
-            switch chunks {
-            case 4: markWideWord(group, 3, first: 2, 3, 4, 0, step: 5); fallthrough
-            case 3: markWideWord(group, 2, first: 3, 4, 0, 1, step: 5); fallthrough
-            case 2: markWideWord(group, 1, first: 4, 0, 1, 2, step: 5); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 1, 2, 3, step: 5)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 1, 2, 3, step: 5) }
+            if chunks > 1 { markWideWord(group, 1, first: 4, 0, 1, 2, step: 5) }
+            if chunks > 2 { markWideWord(group, 2, first: 3, 4, 0, 1, step: 5) }
+            if chunks > 3 { markWideWord(group, 3, first: 2, 3, 4, 0, step: 5) }
         case 7:
-            switch chunks {
-            case 6: markWideWord(group, 5, first: 1, 0, 6, 5, step: 7); fallthrough
-            case 5: markWideWord(group, 4, first: 5, 4, 3, 2, step: 7); fallthrough
-            case 4: markWideWord(group, 3, first: 2, 1, 0, 6, step: 7); fallthrough
-            case 3: markWideWord(group, 2, first: 6, 5, 4, 3, step: 7); fallthrough
-            case 2: markWideWord(group, 1, first: 3, 2, 1, 0, step: 7); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 6, 5, 4, step: 7)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 6, 5, 4, step: 7) }
+            if chunks > 1 { markWideWord(group, 1, first: 3, 2, 1, 0, step: 7) }
+            if chunks > 2 { markWideWord(group, 2, first: 6, 5, 4, 3, step: 7) }
+            if chunks > 3 { markWideWord(group, 3, first: 2, 1, 0, 6, step: 7) }
+            if chunks > 4 { markWideWord(group, 4, first: 5, 4, 3, 2, step: 7) }
+            if chunks > 5 { markWideWord(group, 5, first: 1, 0, 6, 5, step: 7) }
         case 9:
-            switch chunks {
-            case 8: markWideWord(group, 7, first: 8, 7, 6, 5, step: 9); fallthrough
-            case 7: markWideWord(group, 6, first: 3, 2, 1, 0, step: 9); fallthrough
-            case 6: markWideWord(group, 5, first: 7, 6, 5, 4, step: 9); fallthrough
-            case 5: markWideWord(group, 4, first: 2, 1, 0, 8, step: 9); fallthrough
-            case 4: markWideWord(group, 3, first: 6, 5, 4, 3, step: 9); fallthrough
-            case 3: markWideWord(group, 2, first: 1, 0, 8, 7, step: 9); fallthrough
-            case 2: markWideWord(group, 1, first: 5, 4, 3, 2, step: 9); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 8, 7, 6, step: 9)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 8, 7, 6, step: 9) }
+            if chunks > 1 { markWideWord(group, 1, first: 5, 4, 3, 2, step: 9) }
+            if chunks > 2 { markWideWord(group, 2, first: 1, 0, 8, 7, step: 9) }
+            if chunks > 3 { markWideWord(group, 3, first: 6, 5, 4, 3, step: 9) }
+            if chunks > 4 { markWideWord(group, 4, first: 2, 1, 0, 8, step: 9) }
+            if chunks > 5 { markWideWord(group, 5, first: 7, 6, 5, 4, step: 9) }
+            if chunks > 6 { markWideWord(group, 6, first: 3, 2, 1, 0, step: 9) }
+            if chunks > 7 { markWideWord(group, 7, first: 8, 7, 6, 5, step: 9) }
         case 11:
-            switch chunks {
-            case 10: markWideWord(group, 9, first: 6, 8, 10, 1, step: 11); fallthrough
-            case 9: markWideWord(group, 8, first: 9, 0, 2, 4, step: 11); fallthrough
-            case 8: markWideWord(group, 7, first: 1, 3, 5, 7, step: 11); fallthrough
-            case 7: markWideWord(group, 6, first: 4, 6, 8, 10, step: 11); fallthrough
-            case 6: markWideWord(group, 5, first: 7, 9, 0, 2, step: 11); fallthrough
-            case 5: markWideWord(group, 4, first: 10, 1, 3, 5, step: 11); fallthrough
-            case 4: markWideWord(group, 3, first: 2, 4, 6, 8, step: 11); fallthrough
-            case 3: markWideWord(group, 2, first: 5, 7, 9, 0, step: 11); fallthrough
-            case 2: markWideWord(group, 1, first: 8, 10, 1, 3, step: 11); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 2, 4, 6, step: 11)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 2, 4, 6, step: 11) }
+            if chunks > 1 { markWideWord(group, 1, first: 8, 10, 1, 3, step: 11) }
+            if chunks > 2 { markWideWord(group, 2, first: 5, 7, 9, 0, step: 11) }
+            if chunks > 3 { markWideWord(group, 3, first: 2, 4, 6, 8, step: 11) }
+            if chunks > 4 { markWideWord(group, 4, first: 10, 1, 3, 5, step: 11) }
+            if chunks > 5 { markWideWord(group, 5, first: 7, 9, 0, 2, step: 11) }
+            if chunks > 6 { markWideWord(group, 6, first: 4, 6, 8, 10, step: 11) }
+            if chunks > 7 { markWideWord(group, 7, first: 1, 3, 5, 7, step: 11) }
+            if chunks > 8 { markWideWord(group, 8, first: 9, 0, 2, 4, step: 11) }
+            if chunks > 9 { markWideWord(group, 9, first: 6, 8, 10, 1, step: 11) }
         case 13:
-            switch chunks {
-            case 12: markWideWord(group, 11, first: 5, 6, 7, 8, step: 13); fallthrough
-            case 11: markWideWord(group, 10, first: 1, 2, 3, 4, step: 13); fallthrough
-            case 10: markWideWord(group, 9, first: 10, 11, 12, 0, step: 13); fallthrough
-            case 9: markWideWord(group, 8, first: 6, 7, 8, 9, step: 13); fallthrough
-            case 8: markWideWord(group, 7, first: 2, 3, 4, 5, step: 13); fallthrough
-            case 7: markWideWord(group, 6, first: 11, 12, 0, 1, step: 13); fallthrough
-            case 6: markWideWord(group, 5, first: 7, 8, 9, 10, step: 13); fallthrough
-            case 5: markWideWord(group, 4, first: 3, 4, 5, 6, step: 13); fallthrough
-            case 4: markWideWord(group, 3, first: 12, 0, 1, 2, step: 13); fallthrough
-            case 3: markWideWord(group, 2, first: 8, 9, 10, 11, step: 13); fallthrough
-            case 2: markWideWord(group, 1, first: 4, 5, 6, 7, step: 13); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 1, 2, 3, step: 13)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 1, 2, 3, step: 13) }
+            if chunks > 1 { markWideWord(group, 1, first: 4, 5, 6, 7, step: 13) }
+            if chunks > 2 { markWideWord(group, 2, first: 8, 9, 10, 11, step: 13) }
+            if chunks > 3 { markWideWord(group, 3, first: 12, 0, 1, 2, step: 13) }
+            if chunks > 4 { markWideWord(group, 4, first: 3, 4, 5, 6, step: 13) }
+            if chunks > 5 { markWideWord(group, 5, first: 7, 8, 9, 10, step: 13) }
+            if chunks > 6 { markWideWord(group, 6, first: 11, 12, 0, 1, step: 13) }
+            if chunks > 7 { markWideWord(group, 7, first: 2, 3, 4, 5, step: 13) }
+            if chunks > 8 { markWideWord(group, 8, first: 6, 7, 8, 9, step: 13) }
+            if chunks > 9 { markWideWord(group, 9, first: 10, 11, 12, 0, step: 13) }
+            if chunks > 10 { markWideWord(group, 10, first: 1, 2, 3, 4, step: 13) }
+            if chunks > 11 { markWideWord(group, 11, first: 5, 6, 7, 8, step: 13) }
         case 15:
-            switch chunks {
-            case 14: markWideWord(group, 13, first: 2, 13, 9, 5, step: 15); fallthrough
-            case 13: markWideWord(group, 12, first: 3, 14, 10, 6, step: 15); fallthrough
-            case 12: markWideWord(group, 11, first: 4, 0, 11, 7, step: 15); fallthrough
-            case 11: markWideWord(group, 10, first: 5, 1, 12, 8, step: 15); fallthrough
-            case 10: markWideWord(group, 9, first: 6, 2, 13, 9, step: 15); fallthrough
-            case 9: markWideWord(group, 8, first: 7, 3, 14, 10, step: 15); fallthrough
-            case 8: markWideWord(group, 7, first: 8, 4, 0, 11, step: 15); fallthrough
-            case 7: markWideWord(group, 6, first: 9, 5, 1, 12, step: 15); fallthrough
-            case 6: markWideWord(group, 5, first: 10, 6, 2, 13, step: 15); fallthrough
-            case 5: markWideWord(group, 4, first: 11, 7, 3, 14, step: 15); fallthrough
-            case 4: markWideWord(group, 3, first: 12, 8, 4, 0, step: 15); fallthrough
-            case 3: markWideWord(group, 2, first: 13, 9, 5, 1, step: 15); fallthrough
-            case 2: markWideWord(group, 1, first: 14, 10, 6, 2, step: 15); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 11, 7, 3, step: 15)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 11, 7, 3, step: 15) }
+            if chunks > 1 { markWideWord(group, 1, first: 14, 10, 6, 2, step: 15) }
+            if chunks > 2 { markWideWord(group, 2, first: 13, 9, 5, 1, step: 15) }
+            if chunks > 3 { markWideWord(group, 3, first: 12, 8, 4, 0, step: 15) }
+            if chunks > 4 { markWideWord(group, 4, first: 11, 7, 3, 14, step: 15) }
+            if chunks > 5 { markWideWord(group, 5, first: 10, 6, 2, 13, step: 15) }
+            if chunks > 6 { markWideWord(group, 6, first: 9, 5, 1, 12, step: 15) }
+            if chunks > 7 { markWideWord(group, 7, first: 8, 4, 0, 11, step: 15) }
+            if chunks > 8 { markWideWord(group, 8, first: 7, 3, 14, 10, step: 15) }
+            if chunks > 9 { markWideWord(group, 9, first: 6, 2, 13, 9, step: 15) }
+            if chunks > 10 { markWideWord(group, 10, first: 5, 1, 12, 8, step: 15) }
+            if chunks > 11 { markWideWord(group, 11, first: 4, 0, 11, 7, step: 15) }
+            if chunks > 12 { markWideWord(group, 12, first: 3, 14, 10, 6, step: 15) }
+            if chunks > 13 { markWideWord(group, 13, first: 2, 13, 9, 5, step: 15) }
         case 17:
-            switch chunks {
-            case 16: markWideWord(group, 15, first: 2, 6, 10, 14, step: 17); fallthrough
-            case 15: markWideWord(group, 14, first: 3, 7, 11, 15, step: 17); fallthrough
-            case 14: markWideWord(group, 13, first: 4, 8, 12, 16, step: 17); fallthrough
-            case 13: markWideWord(group, 12, first: 5, 9, 13, 0, step: 17); fallthrough
-            case 12: markWideWord(group, 11, first: 6, 10, 14, 1, step: 17); fallthrough
-            case 11: markWideWord(group, 10, first: 7, 11, 15, 2, step: 17); fallthrough
-            case 10: markWideWord(group, 9, first: 8, 12, 16, 3, step: 17); fallthrough
-            case 9: markWideWord(group, 8, first: 9, 13, 0, 4, step: 17); fallthrough
-            case 8: markWideWord(group, 7, first: 10, 14, 1, 5, step: 17); fallthrough
-            case 7: markWideWord(group, 6, first: 11, 15, 2, 6, step: 17); fallthrough
-            case 6: markWideWord(group, 5, first: 12, 16, 3, 7, step: 17); fallthrough
-            case 5: markWideWord(group, 4, first: 13, 0, 4, 8, step: 17); fallthrough
-            case 4: markWideWord(group, 3, first: 14, 1, 5, 9, step: 17); fallthrough
-            case 3: markWideWord(group, 2, first: 15, 2, 6, 10, step: 17); fallthrough
-            case 2: markWideWord(group, 1, first: 16, 3, 7, 11, step: 17); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 4, 8, 12, step: 17)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 4, 8, 12, step: 17) }
+            if chunks > 1 { markWideWord(group, 1, first: 16, 3, 7, 11, step: 17) }
+            if chunks > 2 { markWideWord(group, 2, first: 15, 2, 6, 10, step: 17) }
+            if chunks > 3 { markWideWord(group, 3, first: 14, 1, 5, 9, step: 17) }
+            if chunks > 4 { markWideWord(group, 4, first: 13, 0, 4, 8, step: 17) }
+            if chunks > 5 { markWideWord(group, 5, first: 12, 16, 3, 7, step: 17) }
+            if chunks > 6 { markWideWord(group, 6, first: 11, 15, 2, 6, step: 17) }
+            if chunks > 7 { markWideWord(group, 7, first: 10, 14, 1, 5, step: 17) }
+            if chunks > 8 { markWideWord(group, 8, first: 9, 13, 0, 4, step: 17) }
+            if chunks > 9 { markWideWord(group, 9, first: 8, 12, 16, 3, step: 17) }
+            if chunks > 10 { markWideWord(group, 10, first: 7, 11, 15, 2, step: 17) }
+            if chunks > 11 { markWideWord(group, 11, first: 6, 10, 14, 1, step: 17) }
+            if chunks > 12 { markWideWord(group, 12, first: 5, 9, 13, 0, step: 17) }
+            if chunks > 13 { markWideWord(group, 13, first: 4, 8, 12, 16, step: 17) }
+            if chunks > 14 { markWideWord(group, 14, first: 3, 7, 11, 15, step: 17) }
+            if chunks > 15 { markWideWord(group, 15, first: 2, 6, 10, 14, step: 17) }
         case 19:
-            switch chunks {
-            case 18: markWideWord(group, 17, first: 18, 11, 4, 16, step: 19); fallthrough
-            case 17: markWideWord(group, 16, first: 8, 1, 13, 6, step: 19); fallthrough
-            case 16: markWideWord(group, 15, first: 17, 10, 3, 15, step: 19); fallthrough
-            case 15: markWideWord(group, 14, first: 7, 0, 12, 5, step: 19); fallthrough
-            case 14: markWideWord(group, 13, first: 16, 9, 2, 14, step: 19); fallthrough
-            case 13: markWideWord(group, 12, first: 6, 18, 11, 4, step: 19); fallthrough
-            case 12: markWideWord(group, 11, first: 15, 8, 1, 13, step: 19); fallthrough
-            case 11: markWideWord(group, 10, first: 5, 17, 10, 3, step: 19); fallthrough
-            case 10: markWideWord(group, 9, first: 14, 7, 0, 12, step: 19); fallthrough
-            case 9: markWideWord(group, 8, first: 4, 16, 9, 2, step: 19); fallthrough
-            case 8: markWideWord(group, 7, first: 13, 6, 18, 11, step: 19); fallthrough
-            case 7: markWideWord(group, 6, first: 3, 15, 8, 1, step: 19); fallthrough
-            case 6: markWideWord(group, 5, first: 12, 5, 17, 10, step: 19); fallthrough
-            case 5: markWideWord(group, 4, first: 2, 14, 7, 0, step: 19); fallthrough
-            case 4: markWideWord(group, 3, first: 11, 4, 16, 9, step: 19); fallthrough
-            case 3: markWideWord(group, 2, first: 1, 13, 6, 18, step: 19); fallthrough
-            case 2: markWideWord(group, 1, first: 10, 3, 15, 8, step: 19); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 12, 5, 17, step: 19)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 12, 5, 17, step: 19) }
+            if chunks > 1 { markWideWord(group, 1, first: 10, 3, 15, 8, step: 19) }
+            if chunks > 2 { markWideWord(group, 2, first: 1, 13, 6, 18, step: 19) }
+            if chunks > 3 { markWideWord(group, 3, first: 11, 4, 16, 9, step: 19) }
+            if chunks > 4 { markWideWord(group, 4, first: 2, 14, 7, 0, step: 19) }
+            if chunks > 5 { markWideWord(group, 5, first: 12, 5, 17, 10, step: 19) }
+            if chunks > 6 { markWideWord(group, 6, first: 3, 15, 8, 1, step: 19) }
+            if chunks > 7 { markWideWord(group, 7, first: 13, 6, 18, 11, step: 19) }
+            if chunks > 8 { markWideWord(group, 8, first: 4, 16, 9, 2, step: 19) }
+            if chunks > 9 { markWideWord(group, 9, first: 14, 7, 0, 12, step: 19) }
+            if chunks > 10 { markWideWord(group, 10, first: 5, 17, 10, 3, step: 19) }
+            if chunks > 11 { markWideWord(group, 11, first: 15, 8, 1, 13, step: 19) }
+            if chunks > 12 { markWideWord(group, 12, first: 6, 18, 11, 4, step: 19) }
+            if chunks > 13 { markWideWord(group, 13, first: 16, 9, 2, 14, step: 19) }
+            if chunks > 14 { markWideWord(group, 14, first: 7, 0, 12, 5, step: 19) }
+            if chunks > 15 { markWideWord(group, 15, first: 17, 10, 3, 15, step: 19) }
+            if chunks > 16 { markWideWord(group, 16, first: 8, 1, 13, 6, step: 19) }
+            if chunks > 17 { markWideWord(group, 17, first: 18, 11, 4, 16, step: 19) }
         case 21:
-            switch chunks {
-            case 20: markWideWord(group, 19, first: 8, 7, 6, 5, step: 21); fallthrough
-            case 19: markWideWord(group, 18, first: 12, 11, 10, 9, step: 21); fallthrough
-            case 18: markWideWord(group, 17, first: 16, 15, 14, 13, step: 21); fallthrough
-            case 17: markWideWord(group, 16, first: 20, 19, 18, 17, step: 21); fallthrough
-            case 16: markWideWord(group, 15, first: 3, 2, 1, 0, step: 21); fallthrough
-            case 15: markWideWord(group, 14, first: 7, 6, 5, 4, step: 21); fallthrough
-            case 14: markWideWord(group, 13, first: 11, 10, 9, 8, step: 21); fallthrough
-            case 13: markWideWord(group, 12, first: 15, 14, 13, 12, step: 21); fallthrough
-            case 12: markWideWord(group, 11, first: 19, 18, 17, 16, step: 21); fallthrough
-            case 11: markWideWord(group, 10, first: 2, 1, 0, 20, step: 21); fallthrough
-            case 10: markWideWord(group, 9, first: 6, 5, 4, 3, step: 21); fallthrough
-            case 9: markWideWord(group, 8, first: 10, 9, 8, 7, step: 21); fallthrough
-            case 8: markWideWord(group, 7, first: 14, 13, 12, 11, step: 21); fallthrough
-            case 7: markWideWord(group, 6, first: 18, 17, 16, 15, step: 21); fallthrough
-            case 6: markWideWord(group, 5, first: 1, 0, 20, 19, step: 21); fallthrough
-            case 5: markWideWord(group, 4, first: 5, 4, 3, 2, step: 21); fallthrough
-            case 4: markWideWord(group, 3, first: 9, 8, 7, 6, step: 21); fallthrough
-            case 3: markWideWord(group, 2, first: 13, 12, 11, 10, step: 21); fallthrough
-            case 2: markWideWord(group, 1, first: 17, 16, 15, 14, step: 21); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 20, 19, 18, step: 21)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 20, 19, 18, step: 21) }
+            if chunks > 1 { markWideWord(group, 1, first: 17, 16, 15, 14, step: 21) }
+            if chunks > 2 { markWideWord(group, 2, first: 13, 12, 11, 10, step: 21) }
+            if chunks > 3 { markWideWord(group, 3, first: 9, 8, 7, 6, step: 21) }
+            if chunks > 4 { markWideWord(group, 4, first: 5, 4, 3, 2, step: 21) }
+            if chunks > 5 { markWideWord(group, 5, first: 1, 0, 20, 19, step: 21) }
+            if chunks > 6 { markWideWord(group, 6, first: 18, 17, 16, 15, step: 21) }
+            if chunks > 7 { markWideWord(group, 7, first: 14, 13, 12, 11, step: 21) }
+            if chunks > 8 { markWideWord(group, 8, first: 10, 9, 8, 7, step: 21) }
+            if chunks > 9 { markWideWord(group, 9, first: 6, 5, 4, 3, step: 21) }
+            if chunks > 10 { markWideWord(group, 10, first: 2, 1, 0, 20, step: 21) }
+            if chunks > 11 { markWideWord(group, 11, first: 19, 18, 17, 16, step: 21) }
+            if chunks > 12 { markWideWord(group, 12, first: 15, 14, 13, 12, step: 21) }
+            if chunks > 13 { markWideWord(group, 13, first: 11, 10, 9, 8, step: 21) }
+            if chunks > 14 { markWideWord(group, 14, first: 7, 6, 5, 4, step: 21) }
+            if chunks > 15 { markWideWord(group, 15, first: 3, 2, 1, 0, step: 21) }
+            if chunks > 16 { markWideWord(group, 16, first: 20, 19, 18, 17, step: 21) }
+            if chunks > 17 { markWideWord(group, 17, first: 16, 15, 14, 13, step: 21) }
+            if chunks > 18 { markWideWord(group, 18, first: 12, 11, 10, 9, step: 21) }
+            if chunks > 19 { markWideWord(group, 19, first: 8, 7, 6, 5, step: 21) }
         case 23:
-            switch chunks {
-            case 22: markWideWord(group, 21, first: 6, 11, 16, 21, step: 23); fallthrough
-            case 21: markWideWord(group, 20, first: 9, 14, 19, 1, step: 23); fallthrough
-            case 20: markWideWord(group, 19, first: 12, 17, 22, 4, step: 23); fallthrough
-            case 19: markWideWord(group, 18, first: 15, 20, 2, 7, step: 23); fallthrough
-            case 18: markWideWord(group, 17, first: 18, 0, 5, 10, step: 23); fallthrough
-            case 17: markWideWord(group, 16, first: 21, 3, 8, 13, step: 23); fallthrough
-            case 16: markWideWord(group, 15, first: 1, 6, 11, 16, step: 23); fallthrough
-            case 15: markWideWord(group, 14, first: 4, 9, 14, 19, step: 23); fallthrough
-            case 14: markWideWord(group, 13, first: 7, 12, 17, 22, step: 23); fallthrough
-            case 13: markWideWord(group, 12, first: 10, 15, 20, 2, step: 23); fallthrough
-            case 12: markWideWord(group, 11, first: 13, 18, 0, 5, step: 23); fallthrough
-            case 11: markWideWord(group, 10, first: 16, 21, 3, 8, step: 23); fallthrough
-            case 10: markWideWord(group, 9, first: 19, 1, 6, 11, step: 23); fallthrough
-            case 9: markWideWord(group, 8, first: 22, 4, 9, 14, step: 23); fallthrough
-            case 8: markWideWord(group, 7, first: 2, 7, 12, 17, step: 23); fallthrough
-            case 7: markWideWord(group, 6, first: 5, 10, 15, 20, step: 23); fallthrough
-            case 6: markWideWord(group, 5, first: 8, 13, 18, 0, step: 23); fallthrough
-            case 5: markWideWord(group, 4, first: 11, 16, 21, 3, step: 23); fallthrough
-            case 4: markWideWord(group, 3, first: 14, 19, 1, 6, step: 23); fallthrough
-            case 3: markWideWord(group, 2, first: 17, 22, 4, 9, step: 23); fallthrough
-            case 2: markWideWord(group, 1, first: 20, 2, 7, 12, step: 23); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 5, 10, 15, step: 23)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 5, 10, 15, step: 23) }
+            if chunks > 1 { markWideWord(group, 1, first: 20, 2, 7, 12, step: 23) }
+            if chunks > 2 { markWideWord(group, 2, first: 17, 22, 4, 9, step: 23) }
+            if chunks > 3 { markWideWord(group, 3, first: 14, 19, 1, 6, step: 23) }
+            if chunks > 4 { markWideWord(group, 4, first: 11, 16, 21, 3, step: 23) }
+            if chunks > 5 { markWideWord(group, 5, first: 8, 13, 18, 0, step: 23) }
+            if chunks > 6 { markWideWord(group, 6, first: 5, 10, 15, 20, step: 23) }
+            if chunks > 7 { markWideWord(group, 7, first: 2, 7, 12, 17, step: 23) }
+            if chunks > 8 { markWideWord(group, 8, first: 22, 4, 9, 14, step: 23) }
+            if chunks > 9 { markWideWord(group, 9, first: 19, 1, 6, 11, step: 23) }
+            if chunks > 10 { markWideWord(group, 10, first: 16, 21, 3, 8, step: 23) }
+            if chunks > 11 { markWideWord(group, 11, first: 13, 18, 0, 5, step: 23) }
+            if chunks > 12 { markWideWord(group, 12, first: 10, 15, 20, 2, step: 23) }
+            if chunks > 13 { markWideWord(group, 13, first: 7, 12, 17, 22, step: 23) }
+            if chunks > 14 { markWideWord(group, 14, first: 4, 9, 14, 19, step: 23) }
+            if chunks > 15 { markWideWord(group, 15, first: 1, 6, 11, 16, step: 23) }
+            if chunks > 16 { markWideWord(group, 16, first: 21, 3, 8, 13, step: 23) }
+            if chunks > 17 { markWideWord(group, 17, first: 18, 0, 5, 10, step: 23) }
+            if chunks > 18 { markWideWord(group, 18, first: 15, 20, 2, 7, step: 23) }
+            if chunks > 19 { markWideWord(group, 19, first: 12, 17, 22, 4, step: 23) }
+            if chunks > 20 { markWideWord(group, 20, first: 9, 14, 19, 1, step: 23) }
+            if chunks > 21 { markWideWord(group, 21, first: 6, 11, 16, 21, step: 23) }
         case 25:
-            switch chunks {
-            case 24: markWideWord(group, 23, first: 12, 23, 9, 20, step: 25); fallthrough
-            case 23: markWideWord(group, 22, first: 18, 4, 15, 1, step: 25); fallthrough
-            case 22: markWideWord(group, 21, first: 24, 10, 21, 7, step: 25); fallthrough
-            case 21: markWideWord(group, 20, first: 5, 16, 2, 13, step: 25); fallthrough
-            case 20: markWideWord(group, 19, first: 11, 22, 8, 19, step: 25); fallthrough
-            case 19: markWideWord(group, 18, first: 17, 3, 14, 0, step: 25); fallthrough
-            case 18: markWideWord(group, 17, first: 23, 9, 20, 6, step: 25); fallthrough
-            case 17: markWideWord(group, 16, first: 4, 15, 1, 12, step: 25); fallthrough
-            case 16: markWideWord(group, 15, first: 10, 21, 7, 18, step: 25); fallthrough
-            case 15: markWideWord(group, 14, first: 16, 2, 13, 24, step: 25); fallthrough
-            case 14: markWideWord(group, 13, first: 22, 8, 19, 5, step: 25); fallthrough
-            case 13: markWideWord(group, 12, first: 3, 14, 0, 11, step: 25); fallthrough
-            case 12: markWideWord(group, 11, first: 9, 20, 6, 17, step: 25); fallthrough
-            case 11: markWideWord(group, 10, first: 15, 1, 12, 23, step: 25); fallthrough
-            case 10: markWideWord(group, 9, first: 21, 7, 18, 4, step: 25); fallthrough
-            case 9: markWideWord(group, 8, first: 2, 13, 24, 10, step: 25); fallthrough
-            case 8: markWideWord(group, 7, first: 8, 19, 5, 16, step: 25); fallthrough
-            case 7: markWideWord(group, 6, first: 14, 0, 11, 22, step: 25); fallthrough
-            case 6: markWideWord(group, 5, first: 20, 6, 17, 3, step: 25); fallthrough
-            case 5: markWideWord(group, 4, first: 1, 12, 23, 9, step: 25); fallthrough
-            case 4: markWideWord(group, 3, first: 7, 18, 4, 15, step: 25); fallthrough
-            case 3: markWideWord(group, 2, first: 13, 24, 10, 21, step: 25); fallthrough
-            case 2: markWideWord(group, 1, first: 19, 5, 16, 2, step: 25); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 11, 22, 8, step: 25)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 11, 22, 8, step: 25) }
+            if chunks > 1 { markWideWord(group, 1, first: 19, 5, 16, 2, step: 25) }
+            if chunks > 2 { markWideWord(group, 2, first: 13, 24, 10, 21, step: 25) }
+            if chunks > 3 { markWideWord(group, 3, first: 7, 18, 4, 15, step: 25) }
+            if chunks > 4 { markWideWord(group, 4, first: 1, 12, 23, 9, step: 25) }
+            if chunks > 5 { markWideWord(group, 5, first: 20, 6, 17, 3, step: 25) }
+            if chunks > 6 { markWideWord(group, 6, first: 14, 0, 11, 22, step: 25) }
+            if chunks > 7 { markWideWord(group, 7, first: 8, 19, 5, 16, step: 25) }
+            if chunks > 8 { markWideWord(group, 8, first: 2, 13, 24, 10, step: 25) }
+            if chunks > 9 { markWideWord(group, 9, first: 21, 7, 18, 4, step: 25) }
+            if chunks > 10 { markWideWord(group, 10, first: 15, 1, 12, 23, step: 25) }
+            if chunks > 11 { markWideWord(group, 11, first: 9, 20, 6, 17, step: 25) }
+            if chunks > 12 { markWideWord(group, 12, first: 3, 14, 0, 11, step: 25) }
+            if chunks > 13 { markWideWord(group, 13, first: 22, 8, 19, 5, step: 25) }
+            if chunks > 14 { markWideWord(group, 14, first: 16, 2, 13, 24, step: 25) }
+            if chunks > 15 { markWideWord(group, 15, first: 10, 21, 7, 18, step: 25) }
+            if chunks > 16 { markWideWord(group, 16, first: 4, 15, 1, 12, step: 25) }
+            if chunks > 17 { markWideWord(group, 17, first: 23, 9, 20, 6, step: 25) }
+            if chunks > 18 { markWideWord(group, 18, first: 17, 3, 14, 0, step: 25) }
+            if chunks > 19 { markWideWord(group, 19, first: 11, 22, 8, 19, step: 25) }
+            if chunks > 20 { markWideWord(group, 20, first: 5, 16, 2, 13, step: 25) }
+            if chunks > 21 { markWideWord(group, 21, first: 24, 10, 21, 7, step: 25) }
+            if chunks > 22 { markWideWord(group, 22, first: 18, 4, 15, 1, step: 25) }
+            if chunks > 23 { markWideWord(group, 23, first: 12, 23, 9, 20, step: 25) }
         case 27:
-            switch chunks {
-            case 26: markWideWord(group, 25, first: 26, 16, 6, 23, step: 27); fallthrough
-            case 25: markWideWord(group, 24, first: 12, 2, 19, 9, step: 27); fallthrough
-            case 24: markWideWord(group, 23, first: 25, 15, 5, 22, step: 27); fallthrough
-            case 23: markWideWord(group, 22, first: 11, 1, 18, 8, step: 27); fallthrough
-            case 22: markWideWord(group, 21, first: 24, 14, 4, 21, step: 27); fallthrough
-            case 21: markWideWord(group, 20, first: 10, 0, 17, 7, step: 27); fallthrough
-            case 20: markWideWord(group, 19, first: 23, 13, 3, 20, step: 27); fallthrough
-            case 19: markWideWord(group, 18, first: 9, 26, 16, 6, step: 27); fallthrough
-            case 18: markWideWord(group, 17, first: 22, 12, 2, 19, step: 27); fallthrough
-            case 17: markWideWord(group, 16, first: 8, 25, 15, 5, step: 27); fallthrough
-            case 16: markWideWord(group, 15, first: 21, 11, 1, 18, step: 27); fallthrough
-            case 15: markWideWord(group, 14, first: 7, 24, 14, 4, step: 27); fallthrough
-            case 14: markWideWord(group, 13, first: 20, 10, 0, 17, step: 27); fallthrough
-            case 13: markWideWord(group, 12, first: 6, 23, 13, 3, step: 27); fallthrough
-            case 12: markWideWord(group, 11, first: 19, 9, 26, 16, step: 27); fallthrough
-            case 11: markWideWord(group, 10, first: 5, 22, 12, 2, step: 27); fallthrough
-            case 10: markWideWord(group, 9, first: 18, 8, 25, 15, step: 27); fallthrough
-            case 9: markWideWord(group, 8, first: 4, 21, 11, 1, step: 27); fallthrough
-            case 8: markWideWord(group, 7, first: 17, 7, 24, 14, step: 27); fallthrough
-            case 7: markWideWord(group, 6, first: 3, 20, 10, 0, step: 27); fallthrough
-            case 6: markWideWord(group, 5, first: 16, 6, 23, 13, step: 27); fallthrough
-            case 5: markWideWord(group, 4, first: 2, 19, 9, 26, step: 27); fallthrough
-            case 4: markWideWord(group, 3, first: 15, 5, 22, 12, step: 27); fallthrough
-            case 3: markWideWord(group, 2, first: 1, 18, 8, 25, step: 27); fallthrough
-            case 2: markWideWord(group, 1, first: 14, 4, 21, 11, step: 27); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 17, 7, 24, step: 27)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 17, 7, 24, step: 27) }
+            if chunks > 1 { markWideWord(group, 1, first: 14, 4, 21, 11, step: 27) }
+            if chunks > 2 { markWideWord(group, 2, first: 1, 18, 8, 25, step: 27) }
+            if chunks > 3 { markWideWord(group, 3, first: 15, 5, 22, 12, step: 27) }
+            if chunks > 4 { markWideWord(group, 4, first: 2, 19, 9, 26, step: 27) }
+            if chunks > 5 { markWideWord(group, 5, first: 16, 6, 23, 13, step: 27) }
+            if chunks > 6 { markWideWord(group, 6, first: 3, 20, 10, 0, step: 27) }
+            if chunks > 7 { markWideWord(group, 7, first: 17, 7, 24, 14, step: 27) }
+            if chunks > 8 { markWideWord(group, 8, first: 4, 21, 11, 1, step: 27) }
+            if chunks > 9 { markWideWord(group, 9, first: 18, 8, 25, 15, step: 27) }
+            if chunks > 10 { markWideWord(group, 10, first: 5, 22, 12, 2, step: 27) }
+            if chunks > 11 { markWideWord(group, 11, first: 19, 9, 26, 16, step: 27) }
+            if chunks > 12 { markWideWord(group, 12, first: 6, 23, 13, 3, step: 27) }
+            if chunks > 13 { markWideWord(group, 13, first: 20, 10, 0, 17, step: 27) }
+            if chunks > 14 { markWideWord(group, 14, first: 7, 24, 14, 4, step: 27) }
+            if chunks > 15 { markWideWord(group, 15, first: 21, 11, 1, 18, step: 27) }
+            if chunks > 16 { markWideWord(group, 16, first: 8, 25, 15, 5, step: 27) }
+            if chunks > 17 { markWideWord(group, 17, first: 22, 12, 2, 19, step: 27) }
+            if chunks > 18 { markWideWord(group, 18, first: 9, 26, 16, 6, step: 27) }
+            if chunks > 19 { markWideWord(group, 19, first: 23, 13, 3, 20, step: 27) }
+            if chunks > 20 { markWideWord(group, 20, first: 10, 0, 17, 7, step: 27) }
+            if chunks > 21 { markWideWord(group, 21, first: 24, 14, 4, 21, step: 27) }
+            if chunks > 22 { markWideWord(group, 22, first: 11, 1, 18, 8, step: 27) }
+            if chunks > 23 { markWideWord(group, 23, first: 25, 15, 5, 22, step: 27) }
+            if chunks > 24 { markWideWord(group, 24, first: 12, 2, 19, 9, step: 27) }
+            if chunks > 25 { markWideWord(group, 25, first: 26, 16, 6, 23, step: 27) }
         case 29:
-            switch chunks {
-            case 28: markWideWord(group, 27, first: 19, 13, 7, 1, step: 29); fallthrough
-            case 27: markWideWord(group, 26, first: 14, 8, 2, 25, step: 29); fallthrough
-            case 26: markWideWord(group, 25, first: 9, 3, 26, 20, step: 29); fallthrough
-            case 25: markWideWord(group, 24, first: 4, 27, 21, 15, step: 29); fallthrough
-            case 24: markWideWord(group, 23, first: 28, 22, 16, 10, step: 29); fallthrough
-            case 23: markWideWord(group, 22, first: 23, 17, 11, 5, step: 29); fallthrough
-            case 22: markWideWord(group, 21, first: 18, 12, 6, 0, step: 29); fallthrough
-            case 21: markWideWord(group, 20, first: 13, 7, 1, 24, step: 29); fallthrough
-            case 20: markWideWord(group, 19, first: 8, 2, 25, 19, step: 29); fallthrough
-            case 19: markWideWord(group, 18, first: 3, 26, 20, 14, step: 29); fallthrough
-            case 18: markWideWord(group, 17, first: 27, 21, 15, 9, step: 29); fallthrough
-            case 17: markWideWord(group, 16, first: 22, 16, 10, 4, step: 29); fallthrough
-            case 16: markWideWord(group, 15, first: 17, 11, 5, 28, step: 29); fallthrough
-            case 15: markWideWord(group, 14, first: 12, 6, 0, 23, step: 29); fallthrough
-            case 14: markWideWord(group, 13, first: 7, 1, 24, 18, step: 29); fallthrough
-            case 13: markWideWord(group, 12, first: 2, 25, 19, 13, step: 29); fallthrough
-            case 12: markWideWord(group, 11, first: 26, 20, 14, 8, step: 29); fallthrough
-            case 11: markWideWord(group, 10, first: 21, 15, 9, 3, step: 29); fallthrough
-            case 10: markWideWord(group, 9, first: 16, 10, 4, 27, step: 29); fallthrough
-            case 9: markWideWord(group, 8, first: 11, 5, 28, 22, step: 29); fallthrough
-            case 8: markWideWord(group, 7, first: 6, 0, 23, 17, step: 29); fallthrough
-            case 7: markWideWord(group, 6, first: 1, 24, 18, 12, step: 29); fallthrough
-            case 6: markWideWord(group, 5, first: 25, 19, 13, 7, step: 29); fallthrough
-            case 5: markWideWord(group, 4, first: 20, 14, 8, 2, step: 29); fallthrough
-            case 4: markWideWord(group, 3, first: 15, 9, 3, 26, step: 29); fallthrough
-            case 3: markWideWord(group, 2, first: 10, 4, 27, 21, step: 29); fallthrough
-            case 2: markWideWord(group, 1, first: 5, 28, 22, 16, step: 29); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 23, 17, 11, step: 29)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 23, 17, 11, step: 29) }
+            if chunks > 1 { markWideWord(group, 1, first: 5, 28, 22, 16, step: 29) }
+            if chunks > 2 { markWideWord(group, 2, first: 10, 4, 27, 21, step: 29) }
+            if chunks > 3 { markWideWord(group, 3, first: 15, 9, 3, 26, step: 29) }
+            if chunks > 4 { markWideWord(group, 4, first: 20, 14, 8, 2, step: 29) }
+            if chunks > 5 { markWideWord(group, 5, first: 25, 19, 13, 7, step: 29) }
+            if chunks > 6 { markWideWord(group, 6, first: 1, 24, 18, 12, step: 29) }
+            if chunks > 7 { markWideWord(group, 7, first: 6, 0, 23, 17, step: 29) }
+            if chunks > 8 { markWideWord(group, 8, first: 11, 5, 28, 22, step: 29) }
+            if chunks > 9 { markWideWord(group, 9, first: 16, 10, 4, 27, step: 29) }
+            if chunks > 10 { markWideWord(group, 10, first: 21, 15, 9, 3, step: 29) }
+            if chunks > 11 { markWideWord(group, 11, first: 26, 20, 14, 8, step: 29) }
+            if chunks > 12 { markWideWord(group, 12, first: 2, 25, 19, 13, step: 29) }
+            if chunks > 13 { markWideWord(group, 13, first: 7, 1, 24, 18, step: 29) }
+            if chunks > 14 { markWideWord(group, 14, first: 12, 6, 0, 23, step: 29) }
+            if chunks > 15 { markWideWord(group, 15, first: 17, 11, 5, 28, step: 29) }
+            if chunks > 16 { markWideWord(group, 16, first: 22, 16, 10, 4, step: 29) }
+            if chunks > 17 { markWideWord(group, 17, first: 27, 21, 15, 9, step: 29) }
+            if chunks > 18 { markWideWord(group, 18, first: 3, 26, 20, 14, step: 29) }
+            if chunks > 19 { markWideWord(group, 19, first: 8, 2, 25, 19, step: 29) }
+            if chunks > 20 { markWideWord(group, 20, first: 13, 7, 1, 24, step: 29) }
+            if chunks > 21 { markWideWord(group, 21, first: 18, 12, 6, 0, step: 29) }
+            if chunks > 22 { markWideWord(group, 22, first: 23, 17, 11, 5, step: 29) }
+            if chunks > 23 { markWideWord(group, 23, first: 28, 22, 16, 10, step: 29) }
+            if chunks > 24 { markWideWord(group, 24, first: 4, 27, 21, 15, step: 29) }
+            if chunks > 25 { markWideWord(group, 25, first: 9, 3, 26, 20, step: 29) }
+            if chunks > 26 { markWideWord(group, 26, first: 14, 8, 2, 25, step: 29) }
+            if chunks > 27 { markWideWord(group, 27, first: 19, 13, 7, 1, step: 29) }
         case 31:
-            switch chunks {
-            case 30: markWideWord(group, 29, first: 16, 14, 12, 10, step: 31); fallthrough
-            case 29: markWideWord(group, 28, first: 24, 22, 20, 18, step: 31); fallthrough
-            case 28: markWideWord(group, 27, first: 1, 30, 28, 26, step: 31); fallthrough
-            case 27: markWideWord(group, 26, first: 9, 7, 5, 3, step: 31); fallthrough
-            case 26: markWideWord(group, 25, first: 17, 15, 13, 11, step: 31); fallthrough
-            case 25: markWideWord(group, 24, first: 25, 23, 21, 19, step: 31); fallthrough
-            case 24: markWideWord(group, 23, first: 2, 0, 29, 27, step: 31); fallthrough
-            case 23: markWideWord(group, 22, first: 10, 8, 6, 4, step: 31); fallthrough
-            case 22: markWideWord(group, 21, first: 18, 16, 14, 12, step: 31); fallthrough
-            case 21: markWideWord(group, 20, first: 26, 24, 22, 20, step: 31); fallthrough
-            case 20: markWideWord(group, 19, first: 3, 1, 30, 28, step: 31); fallthrough
-            case 19: markWideWord(group, 18, first: 11, 9, 7, 5, step: 31); fallthrough
-            case 18: markWideWord(group, 17, first: 19, 17, 15, 13, step: 31); fallthrough
-            case 17: markWideWord(group, 16, first: 27, 25, 23, 21, step: 31); fallthrough
-            case 16: markWideWord(group, 15, first: 4, 2, 0, 29, step: 31); fallthrough
-            case 15: markWideWord(group, 14, first: 12, 10, 8, 6, step: 31); fallthrough
-            case 14: markWideWord(group, 13, first: 20, 18, 16, 14, step: 31); fallthrough
-            case 13: markWideWord(group, 12, first: 28, 26, 24, 22, step: 31); fallthrough
-            case 12: markWideWord(group, 11, first: 5, 3, 1, 30, step: 31); fallthrough
-            case 11: markWideWord(group, 10, first: 13, 11, 9, 7, step: 31); fallthrough
-            case 10: markWideWord(group, 9, first: 21, 19, 17, 15, step: 31); fallthrough
-            case 9: markWideWord(group, 8, first: 29, 27, 25, 23, step: 31); fallthrough
-            case 8: markWideWord(group, 7, first: 6, 4, 2, 0, step: 31); fallthrough
-            case 7: markWideWord(group, 6, first: 14, 12, 10, 8, step: 31); fallthrough
-            case 6: markWideWord(group, 5, first: 22, 20, 18, 16, step: 31); fallthrough
-            case 5: markWideWord(group, 4, first: 30, 28, 26, 24, step: 31); fallthrough
-            case 4: markWideWord(group, 3, first: 7, 5, 3, 1, step: 31); fallthrough
-            case 3: markWideWord(group, 2, first: 15, 13, 11, 9, step: 31); fallthrough
-            case 2: markWideWord(group, 1, first: 23, 21, 19, 17, step: 31); fallthrough
-            case 1: markWideWord(group, 0, first: 0, 29, 27, 25, step: 31)
-            default: break
-            }
+            if chunks > 0 { markWideWord(group, 0, first: 0, 29, 27, 25, step: 31) }
+            if chunks > 1 { markWideWord(group, 1, first: 23, 21, 19, 17, step: 31) }
+            if chunks > 2 { markWideWord(group, 2, first: 15, 13, 11, 9, step: 31) }
+            if chunks > 3 { markWideWord(group, 3, first: 7, 5, 3, 1, step: 31) }
+            if chunks > 4 { markWideWord(group, 4, first: 30, 28, 26, 24, step: 31) }
+            if chunks > 5 { markWideWord(group, 5, first: 22, 20, 18, 16, step: 31) }
+            if chunks > 6 { markWideWord(group, 6, first: 14, 12, 10, 8, step: 31) }
+            if chunks > 7 { markWideWord(group, 7, first: 6, 4, 2, 0, step: 31) }
+            if chunks > 8 { markWideWord(group, 8, first: 29, 27, 25, 23, step: 31) }
+            if chunks > 9 { markWideWord(group, 9, first: 21, 19, 17, 15, step: 31) }
+            if chunks > 10 { markWideWord(group, 10, first: 13, 11, 9, 7, step: 31) }
+            if chunks > 11 { markWideWord(group, 11, first: 5, 3, 1, 30, step: 31) }
+            if chunks > 12 { markWideWord(group, 12, first: 28, 26, 24, 22, step: 31) }
+            if chunks > 13 { markWideWord(group, 13, first: 20, 18, 16, 14, step: 31) }
+            if chunks > 14 { markWideWord(group, 14, first: 12, 10, 8, 6, step: 31) }
+            if chunks > 15 { markWideWord(group, 15, first: 4, 2, 0, 29, step: 31) }
+            if chunks > 16 { markWideWord(group, 16, first: 27, 25, 23, 21, step: 31) }
+            if chunks > 17 { markWideWord(group, 17, first: 19, 17, 15, 13, step: 31) }
+            if chunks > 18 { markWideWord(group, 18, first: 11, 9, 7, 5, step: 31) }
+            if chunks > 19 { markWideWord(group, 19, first: 3, 1, 30, 28, step: 31) }
+            if chunks > 20 { markWideWord(group, 20, first: 26, 24, 22, 20, step: 31) }
+            if chunks > 21 { markWideWord(group, 21, first: 18, 16, 14, 12, step: 31) }
+            if chunks > 22 { markWideWord(group, 22, first: 10, 8, 6, 4, step: 31) }
+            if chunks > 23 { markWideWord(group, 23, first: 2, 0, 29, 27, step: 31) }
+            if chunks > 24 { markWideWord(group, 24, first: 25, 23, 21, 19, step: 31) }
+            if chunks > 25 { markWideWord(group, 25, first: 17, 15, 13, 11, step: 31) }
+            if chunks > 26 { markWideWord(group, 26, first: 9, 7, 5, 3, step: 31) }
+            if chunks > 27 { markWideWord(group, 27, first: 1, 30, 28, 26, step: 31) }
+            if chunks > 28 { markWideWord(group, 28, first: 24, 22, 20, 18, step: 31) }
+            if chunks > 29 { markWideWord(group, 29, first: 16, 14, 12, 10, step: 31) }
         default:
             preconditionFailure("Wide-dense marking requires an odd factor from 3 to 31")
         }

@@ -10,8 +10,10 @@ Start in [the template](../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/To
 It owns allocation, factor discovery, the order of marking, and the code that reads
 and writes each chunk. Bit `i` represents `2i + 3`. For each unmarked odd candidate
 `p`, marking starts at bit `(p² - 3) / 2` and advances by `p` bits. Finish that
-factor before testing the next candidate. Alternating the direction of whole
-groups lets each sweep start near data the previous one just touched.
+factor before testing the next candidate. Advance in increasing order through
+the start, groups and tail, including the marks within each group. The
+[base ruling](https://github.com/PlummersSoftwareLLC/Primes/pull/1115#pullrequestreview-6550745752)
+excludes alternating the direction across factors.
 
 The [generator](../../PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/generate-dense.swift)
 owns the factor ranges, cutoffs and calls within each generated switch. It emits
@@ -30,8 +32,9 @@ can repeat without a stored bitmap.
 If a generated start might extend beyond the buffer, the template marks one
 multiple at a time until alignment or the end. Larger factors use the sparse
 loops. Those loops group four word updates on arm64 and eight byte updates on
-x86-64. The [width and sweep comparisons](https://github.com/fahlman/Primes/pull/74)
-and [edge comparisons](https://github.com/fahlman/Primes/pull/77) explain these choices.
+x86-64. The [width comparisons](https://github.com/fahlman/Primes/pull/74)
+and [edge comparisons](https://github.com/fahlman/Primes/pull/77) describe
+earlier versions. Their measurements include different traversal orders.
 
 After editing, use the lock and working directory below. Run the generator with
 `--write` in place of `--check` to replace the **entire** committed sieve, then
@@ -76,6 +79,20 @@ swift check-striped-runner.swift "$swift_package/.build/release/PrimeSieveSwift"
 ```
 
 The [phase tools](phase-split/README.md) derive diagnostics from the canonical source. The historical `PhaseSieve.swift` remains an independent full-buffer reference. See [Linux validation](linux-docker/README.md) for the native Linux checks of the solution folder's Docker image, which runs all three Swift entries.
+
+Prime counts and even identical final buffers cannot prove the order of marking.
+Under the same lock, use a fresh output directory on each native architecture.
+The trace checks every logical mark against an independent sequence starting at
+the square, including repeated marks and padding in the last byte. It tests the
+source order before compiler optimizations, and is for correctness only.
+
+```sh
+mkdir -p .build
+mkdir .build/mark-order
+swift phase-split/GenerateMarkTrace.swift "$swift_package/Sources/PrimeSieveSwift/PrimeSieve.swift" .build/mark-order/main.swift
+swiftc -O -whole-module-optimization .build/mark-order/main.swift -o .build/mark-order/check
+.build/mark-order/check
+```
 
 ## Compare committed revisions
 

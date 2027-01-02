@@ -49,7 +49,7 @@ func integer(_ text: String) throws -> Int {
 }
 
 /// Read one top-level case at a time. A malformed case must fail here, without
-/// trapping or borrowing a later factor's marks. Nested tail cases are indented.
+/// trapping or borrowing a later factor's marks.
 func factorCases(_ output: String, _ name: String, _ range: ClosedRange<Int>) throws -> [(factor: Int, body: String)] {
     let block = try markedBlock(output, name)
     let cases = try captures("^        case ([0-9]+):$", in: block).map { try integer($0[0]) }
@@ -105,8 +105,8 @@ func checkSchedules(_ output: String) throws -> [String: Int] {
             "tail_calls": try checkTails(output)]
 }
 
-/// Each tail lists its group's chunks but the last, from the highest down, and falls
-/// through to the first. Each chunk must be marked as in the whole group.
+/// A tail contains a prefix of the whole group. Check each guard and call
+/// in order, including the case where there are no full chunks.
 func checkTails(_ output: String) throws -> Int {
     let tails = try factorCases(output, "TAIL \(wide.width)", wide.factors)
     let wholeGroups = try factorCases(output, "DENSE \(wide.width)", wide.factors)
@@ -114,10 +114,9 @@ func checkTails(_ output: String) throws -> Int {
     for (tail, group) in zip(tails, wholeGroups) {
         let factor = tail.factor
         let whole = try captures("^                (\(wide.helper)\\(.*\\))$", in: group.body).map { $0[0] }
-        let cases = whole.dropLast().enumerated().reversed().map { chunk, call in
-            "            case \(chunk + 1): \(call)\(chunk > 0 ? "; fallthrough" : "")\n"
+        let expected = whole.dropLast().enumerated().map { chunk, call in
+            "            if chunks > \(chunk) { \(call) }\n"
         }.joined()
-        let expected = "            switch chunks {\n" + cases + "            default: break\n            }\n"
         try require(whole.count == factor && tail.body == expected,
                     "Tail \(factor) differs from its group's chunks")
         calls += factor - 1
@@ -323,9 +322,9 @@ final class GeneratorChecks {
                 ("corrupt-start", try replacingOnce(source, "first: 11, 2, 3, 4, step: 5)", "first: 6, 2, 3, 4, step: 5)")),
                 ("start-boundary", try replacingOnce(source, "first: 11, 2, 3, 4, step: 5)\n            return 256\n",
                                                      "first: 11, 2, 3, 4, step: 5)\n            return 261\n")),
-                ("corrupt-tail", try replacingOnce(source, "            case 1: markWideWord(group, 0, first: 0, 1, 2, 3, step: 5)",
-                                                   "            case 1: markWideWord(group, 0, first: 0, 1, 2, 4, step: 5)")),
-                ("tail-fallthrough", try replacingOnce(source, "first: 2, 1, 0, 2, step: 3); fallthrough", "first: 2, 1, 0, 2, step: 3)")),
+                ("corrupt-tail", try replacingOnce(source, "            if chunks > 0 { markWideWord(group, 0, first: 0, 1, 2, 3, step: 5)",
+                                                   "            if chunks > 0 { markWideWord(group, 0, first: 0, 1, 2, 4, step: 5)")),
+                ("tail-guard", try replacingOnce(source, "if chunks > 1 { markWideWord(group, 1, first: 2, 1, 0, 2, step: 3)", "if chunks > 0 { markWideWord(group, 1, first: 2, 1, 0, 2, step: 3)")),
                 ("start-cutoff", try replacingOnce(source, "&& p < 112 {", "&& p < 114 {")),
                 ("corrupt-handwritten", try replacingOnce(source, "private let limit: Int", "private let limit: Int // disposable corruption")),
                 ("word-dispatch-cutoff", try replacingOnce(source, "if p < 64 {", "if p < 62 {")),
@@ -397,8 +396,8 @@ final class GeneratorChecks {
             try rejectMarkers(source + "        // BEGIN GENERATED EXTRA\n", name: "unexpected-marker")
             for (name, corrupted) in [
                 ("wrong-schedule-width", try replacingOnce(template, "case .wide: return {{WIDE_CHUNK_BITS}}", "case .wide: return 64")),
-                ("wrong-schedule", try replacingOnce(template, "using: .word,", "using: .wide,")),
-                ("wrong-first-direction", try replacingOnce(template, "var descending = false", "var descending = true")),
+                ("wrong-schedule", try replacingOnce(template, "using: .word)", "using: .wide)")),
+                ("negative-stride", try replacingOnce(template, "stride: chunkBits / 8 * p", "stride: -chunkBits / 8 * p")),
                 ("wrong-square-origin", try replacingOnce(template, "var square = 3", "var square = 9")),
                 ("wrong-candidate-test", try replacingOnce(template, "(candidate & 7)) == 0", "(candidate & 7)) != 0")),
                 ("duplicate-start-token", template + "// {{START_UPPER_BOUND}}\n"),

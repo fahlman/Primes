@@ -40,7 +40,7 @@ struct Handler {
     var upperBound: String { String(factors.upperBound + 1) }
 
     var dispatch: String {
-        "markDenseMultiples(of: p, from: square, using: \(schedule), descending: descending)"
+        "markDenseMultiples(of: p, from: square, using: \(schedule))"
     }
 
     /// Every phase emitted for a handler covers its whole range, including composites.
@@ -84,15 +84,13 @@ struct Handler {
         }
     }
 
-    /// A partial group contains the first few whole chunks. Enter at the last
-    /// one present and fall through to the first, sharing code between lengths.
+    /// The tail is a prefix of a group. Skip the first absent chunk and
+    /// everything after it, without reversing the order of the marks.
     var tail: GeneratedBlock {
         makeSwitch("TAIL \(width)") { factor in
-            let cases = (1..<factor).reversed().map { count in
-                let mark = chunkMarks(factor, count - 1, from: 0)
-                return "            case \(count): \(mark)" + (count > 1 ? "; fallthrough" : "")
+            (0..<(factor - 1)).map { chunk in
+                "            if chunks > \(chunk) { \(chunkMarks(factor, chunk, from: 0)) }"
             }
-            return ["            switch chunks {"] + cases + ["            default: break", "            }"]
         }
     }
 
@@ -194,7 +192,6 @@ func validateSourceMarkers(_ source: String, blocks: [GeneratedBlock]) throws {
 func validateDispatch(_ code: String) throws {
     let discovery = """
         func runSieve() {
-            var descending = false
             var p = 3
             var square = 3
             while square < oddCount {
@@ -207,9 +204,8 @@ func validateDispatch(_ code: String) throws {
                     } else if p < \(vector.boundToken) {
                         \(vector.dispatch)
                     } else {
-                        markSparseMultiples(of: p, from: square, descending: descending)
+                        markSparseMultiples(of: p, from: square)
                     }
-                    descending.toggle()
                 }
                 square += 2 * p + 2
                 p += 2
@@ -230,6 +226,8 @@ func validateDispatch(_ code: String) throws {
         try requireOnce("case \(handler.schedule): mark\(handler.stem)Groups(of: p, sweep)\n",
                         in: code, label: "\(handler.name) group selection")
     }
+    try requireOnce("let sweep = Sweep(start: bit >> 3, stop: tail >> 3, stride: chunkBits / 8 * p)",
+                    in: code, label: "ascending sweep")
     // The last of a start's chunks ends before the (chunkBits - 1)th multiple after p².
     let startDispatch = """
             if bit + (chunkBits - 1) * p < bitEnd && p < {{START_UPPER_BOUND}} {
@@ -238,10 +236,10 @@ func validateDispatch(_ code: String) throws {
     """
     try requireOnce(startDispatch, in: code, label: "generated starts")
     let tailDispatch = """
-                guard chunkBits == \(wide.width) else { return markSingles(of: p, from: tail, to: bitEnd) }
-                let chunks = bitEnd / \(wide.width) - tail / \(wide.width)
-                markWideTail(of: p, at: tail >> 3, chunks: chunks)
-                markSingles(of: p, from: tail + (\(wide.width) * chunks + p - 1) / p * p, to: bitEnd)
+            guard chunkBits == \(wide.width) else { return markSingles(of: p, from: tail, to: bitEnd) }
+            let chunks = bitEnd / \(wide.width) - tail / \(wide.width)
+            markWideTail(of: p, at: tail >> 3, chunks: chunks)
+            markSingles(of: p, from: tail + (\(wide.width) * chunks + p - 1) / p * p, to: bitEnd)
     """
     try requireOnce(tailDispatch, in: code, label: "generated tails")
 }
