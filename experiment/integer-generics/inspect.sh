@@ -1,13 +1,15 @@
-# Runs inside swift:6.4.4: the code made for AMD's newer processors, without running it.
+# Runs inside swift:6.4.4: where the code for AMD's newer processors uses 512-bit registers.
 set -u
 P=PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8; X=experiment/integer-generics
 echo 'let s = PrimeSieve(limit: 1_000_000); s.runSieve(); print(s.primes().count)' > /tmp/main.swift
-one() { mkdir -p /tmp/$1; cp $2 /tmp/$1/PrimeSieve.swift; cp /tmp/main.swift /tmp/$1/
-  swiftc -O -whole-module-optimization -target-cpu $3 /tmp/$1/*.swift -o /tmp/$1/$3 && objdump -d --no-show-raw-insn /tmp/$1/$3 | swift demangle --simplified > /tmp/$1/$3.asm
-  awk -v n="$1 $3" '/^[0-9a-f]+ <.*>:$/ { on = /PrimeSieve/; next } on { i++; if (/zmm/) z++; if (/ymm/) y++; if (/xmm/) x++; if (/zmm.*\(.*\)$/ || /vmov.*zmm[0-9]+,.*\(/) zs++ } END { printf "%s: %d instructions, zmm %d (stores %d), ymm %d, xmm %d\n", n, i, z, zs, y, x }' /tmp/$1/$3.asm; }
-one merged $P/Sources/PrimeSieveSwift/PrimeSieve.swift znver4 & one whole $X/whole.swift znver4 & wait
-one merged $P/Sources/PrimeSieveSwift/PrimeSieve.swift graniterapids & one whole $X/whole.swift graniterapids & wait
-echo "== whole, factor 7, znver4"; awk '/^[0-9a-f]+ <.*Dense<7>|^[0-9a-f]+ <.*#7>/ { on=1 } /^$/ { on=0 } on' /tmp/whole/znver4.asm | head -120
-grep -E '^[0-9a-f]+ <.*Dense' /tmp/whole/znver4.asm | head -4
-echo "== merged, wide groups, znver4"; awk '/^[0-9a-f]+ <.*markWideGroups/ { on=1 } /^$/ { on=0 } on' /tmp/merged/znver4.asm | head -150
-grep -E '^[0-9a-f]+ <.*mark' /tmp/merged/znver4.asm
+one() { # name, source, flags
+  mkdir -p /tmp/$1; cp $2 /tmp/$1/PrimeSieve.swift; cp /tmp/main.swift /tmp/$1/
+  timeout 100 swiftc -O -whole-module-optimization -target-cpu znver4 ${3:-} /tmp/$1/*.swift -o /tmp/$1/a || { echo "$1 failed"; return; }
+  objdump -d --no-show-raw-insn /tmp/$1/a > /tmp/$1/raw
+  { echo "== $1"; awk '/^[0-9a-f]+ <.*>:$/ { f=$2; on=f ~ /PrimeSieve/; k=f; sub(/Z.*/,"",k); next } on { i[k]++; if (/zmm/) z[k]++; if (/zmm/) m[k" "$2]++ }
+    END { for (k in z) printf "%6d of %6d zmm in %s\n", z[k], i[k], k; for (k in m) if (m[k] > 40) printf "       %5d %s\n", m[k], k }' /tmp/$1/raw | sort | cut -c1-180; } > /tmp/$1/out; }
+one merged $P/Sources/PrimeSieveSwift/PrimeSieve.swift & one always $X/always.swift & one noslp $X/whole.swift "-Xllvm -vectorize-slp=false" & one whole $X/whole.swift & wait
+cat /tmp/{merged,always,noslp,whole}/out
+awk '/^[0-9a-f]+ <.*>:$/ { on = /markGroups/; h=$0; n=0; next } on && /zmm/ && !(h in s) { if (++n == 1 && c < 1) { s[h]; c++; print h; p=90 } } p > 0 { print; p-- }' /tmp/always/raw
+echo ==== start; awk '/^[0-9a-f]+ <.*>:$/ { on = /markStart/; h=$0; next } on && /zmm/ && c < 1 { c++; print h; p=50 } p > 0 { print; p-- }' /tmp/always/raw
+echo ==== tail; awk '/^[0-9a-f]+ <.*>:$/ { on = /markTail/; h=$0; next } on && /zmm/ && c < 1 { c++; print h; p=50 } p > 0 { print; p-- }' /tmp/always/raw
