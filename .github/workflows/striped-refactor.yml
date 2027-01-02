@@ -1,9 +1,10 @@
 name: Striped Swift verification and paired comparison
 
-# Temporary: checks the exact version that goes to review. The next commit removes it.
+# Fork only. Pin both solutions and exclude this workflow from the review tree.
 on:
   push:
-    branches: [codex/swift-refactor]
+    branches:
+      - 'codex/swift-refactor'
 
 permissions:
   contents: read
