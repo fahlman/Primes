@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [x86-a, x86-b, x86-c, x86-d, x86-e, x86-f, arm-a, arm-b]
-        version: [table]
+        runner: [x86-a]
+        version: [asm]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
