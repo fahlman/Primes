@@ -1,0 +1,39 @@
+--- a/fork/swift/phase-split/GenerateMarkTrace.swift
++++ b/fork/swift/phase-split/GenerateMarkTrace.swift
+@@ -26,6 +26,19 @@
+-// Use the actual byte index and mask, including each of the eight sparse lanes.
+-for lane in 0..<8 {
+-    let byte = lane == 0 ? "byte" : "byte &+ r\(lane)"
+-    let update = "bytes[\(byte)] |= m\(lane)"
+-    replace(update, with: "trace.byte(\(byte), m\(lane)); " + update)
+-}
++// Check the actual eight destination addresses and masks in the loop or helper.
++let pipeline = code.contains("func read(_ byte: Int) -> Eight {")
++for lane in 0..<8 {
++    let byte = lane == 0 ? "byte" : "byte &+ r\(lane)"
++    let update = pipeline ? "bytes[\(byte)] = old.\(lane) | m\(lane)" : "bytes[\(byte)] |= m\(lane)"
++    let fresh = pipeline ? "precondition(old.\(lane) == bytes[\(byte)]); " : ""
++    replace(update, with: fresh + "trace.byte(\(byte), m\(lane)); " + update)
++}
++if pipeline {
++    let hook = "func read(_ byte: Int) -> Eight {"
++    replace(hook, with: hook + """
++
++                precondition(trace.factor == p && p > 111)
++                let lead = byte == (first >> 3) ? 0 : p
++                precondition(byte == (trace.expected >> 3) + lead)
++                precondition(byte >= 0 && byte + r7 < byteCount)
++                precondition(0 < r1 && r1 < r2 && r2 < r3 && r3 < r4 && r4 < r5 && r5 < r6 && r6 < r7 && r7 < p)
++    """)
++}
+@@ -111,1 +124,9 @@
+-var limits = Set(-2...512)
++var limits = Set(-2...512)
++// Straddle all complete group and scalar tail sizes for four sparse residues.
++// The reference also covers the byte-rounded end of the last partial byte.
++for p in [113, 127, 131, 149] {
++    for n in 0...41 {
++        let multiple = p * p + 2 * n * p
++        for delta in -16...1 { limits.insert(multiple + delta) }
++    }
++}

@@ -1,0 +1,49 @@
+--- a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in
++++ b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in
+@@ -170,13 +170,33 @@
+-        var byte = first >> 3
+-        let stop = byte + groups * p
+-        while byte != stop {
+-            bytes[byte] |= m0
+-            bytes[byte &+ r1] |= m1
+-            bytes[byte &+ r2] |= m2
+-            bytes[byte &+ r3] |= m3
+-            bytes[byte &+ r4] |= m4
+-            bytes[byte &+ r5] |= m5
+-            bytes[byte &+ r6] |= m6
+-            bytes[byte &+ r7] |= m7
+-            byte &+= p
+-        }
++        // Each sparse multiple is in a different byte. Carry only one full
++        // group of this factor, reading its successor before the current stores.
++        typealias Eight = (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8)
++        @inline(__always)
++        func read(_ byte: Int) -> Eight {
++            return (bytes[byte], bytes[byte &+ r1], bytes[byte &+ r2], bytes[byte &+ r3],
++                    bytes[byte &+ r4], bytes[byte &+ r5], bytes[byte &+ r6], bytes[byte &+ r7])
++        }
++
++        @inline(__always)
++        func mark(_ byte: Int, _ old: Eight) {
++            bytes[byte] = old.0 | m0
++            bytes[byte &+ r1] = old.1 | m1
++            bytes[byte &+ r2] = old.2 | m2
++            bytes[byte &+ r3] = old.3 | m3
++            bytes[byte &+ r4] = old.4 | m4
++            bytes[byte &+ r5] = old.5 | m5
++            bytes[byte &+ r6] = old.6 | m6
++            bytes[byte &+ r7] = old.7 | m7
++        }
++
++        if groups > 0 {
++            var byte = first >> 3
++            let last = byte + (groups - 1) * p
++            var current = read(byte)
++            while byte != last {
++                let following = read(byte &+ p)
++                mark(byte, current)
++                byte &+= p
++                current = following
++            }
++            mark(byte, current)
++        }

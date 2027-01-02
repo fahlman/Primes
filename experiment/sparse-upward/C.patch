@@ -1,0 +1,37 @@
+--- a/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in
++++ b/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8/Tools/PrimeSieve.swift.in
+@@ -170,13 +170,21 @@
+-        var byte = first >> 3
+-        let stop = byte + groups * p
+-        while byte != stop {
+-            bytes[byte] |= m0
+-            bytes[byte &+ r1] |= m1
+-            bytes[byte &+ r2] |= m2
+-            bytes[byte &+ r3] |= m3
+-            bytes[byte &+ r4] |= m4
+-            bytes[byte &+ r5] |= m5
+-            bytes[byte &+ r6] |= m6
+-            bytes[byte &+ r7] |= m7
+-            byte &+= p
+-        }
++        @inline(__always)
++        func mark(_ byte: Int) {
++            bytes[byte] |= m0
++            bytes[byte &+ r1] |= m1
++            bytes[byte &+ r2] |= m2
++            bytes[byte &+ r3] |= m3
++            bytes[byte &+ r4] |= m4
++            bytes[byte &+ r5] |= m5
++            bytes[byte &+ r6] |= m6
++            bytes[byte &+ r7] |= m7
++        }
++
++        var byte = first >> 3
++        let pairEnd = byte + (groups / 2) * 2 * p
++        while byte != pairEnd {
++            mark(byte)
++            byte &+= p
++            mark(byte)
++            byte &+= p
++        }
++        if !groups.isMultiple(of: 2) { mark(byte) }
