@@ -1,0 +1,60 @@
+name: The current version against the submitted one
+
+# Ryan, 2027-01-01: how much faster is this than our previous submission? One thread.
+on:
+  push:
+    branches: [claude/submission-comparison]
+    paths: [.github/workflows/total.yml]
+
+permissions:
+  contents: read
+
+env:
+  CURRENT_REVISION: 4df5a7e20a376e442e752129f398dbda0009eb59
+  # The merge of PlummersSoftwareLLC/Primes#1083, still the latest Swift entry there.
+  SUBMITTED_REVISION: 95b6354127d72f60ebe006615921c682ae9c1d0c
+
+jobs:
+  time:
+    name: Time on ${{ matrix.runner }}
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub picks the processor, so many runners give several kinds.
+        runner: [x86-a, x86-b, x86-c, x86-d, x86-e, x86-f, x86-g, x86-h, x86-i, x86-j, x86-k, x86-l, arm-a, arm-b]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.CURRENT_REVISION }}
+          sparse-checkout: PrimeSwift/solution_1
+          path: current
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: PlummersSoftwareLLC/Primes
+          ref: ${{ env.SUBMITTED_REVISION }}
+          sparse-checkout: PrimeSwift/solution_1
+          path: submitted
+          persist-credentials: false
+      # Each version's own Dockerfile, as the benchmark builds it. Both finish before any timing.
+      - name: Build both images
+        run: |
+          set -eu
+          lscpu
+          docker build -q -t primes:submitted submitted/PrimeSwift/solution_1 & a=$!
+          docker build -q -t primes:current current/PrimeSwift/solution_1 & b=$!
+          wait $a; wait $b
+      - name: Time one thread in turn
+        run: |
+          set -eu
+          set -- submitted current
+          for round in 1 2 3 4 5 6 7 8; do
+            for variant in "$@"; do
+              output=$(docker run --rm --entrypoint ./PrimeSwift_1bitStriped_u8/.build/release/PrimeSieveSwift "primes:$variant" 2>&1)
+              echo "round=$round variant=$variant :: $(printf '%s' "$output" | tr '\n' ' ')"
+            done
+            first=$1; shift; set -- "$@" "$first"
+          done
