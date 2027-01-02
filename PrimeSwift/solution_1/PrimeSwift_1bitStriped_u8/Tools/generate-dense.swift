@@ -123,12 +123,12 @@ struct Handler {
 
 // One schedule drives every emitted case, its dispatch cutoff and its width checks.
 // The order here is also the order in which runSieve selects a handler.
-let wide = Handler(kind: .dense, stem: "Wide", width: 256, factors: 3...31,
+let wide = Handler(kind: .dense, stem: "Wide", width: 256, factors: 3...47,
                    helper: "markWideWord", diagnostic: "Wide-dense",
                    contract: ["let offset = chunk * 32",
                               "loadUnaligned(fromByteOffset: offset, as: SIMD4<UInt64>.self)",
                               "toByteOffset: offset, as: SIMD4<UInt64>.self)"])
-let word = Handler(kind: .dense, stem: "Word", width: 64, factors: 33...63,
+let word = Handler(kind: .dense, stem: "Word", width: 64, factors: 49...63,
                    helper: "markWord", diagnostic: "Word-dense",
                    contract: ["let offset = word * 8",
                               "loadUnaligned(fromByteOffset: offset, as: UInt64.self)",

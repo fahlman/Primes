@@ -24,8 +24,8 @@ can repeat without a stored bitmap.
 
 | Factors | Whole groups | Before the first aligned group | After the last group |
 | --- | --- | --- | --- |
-| 3–31 | 256-bit chunks | Generated start | Generated whole chunks except on arm64, then single marks |
-| 33–63 | 64-bit chunks | Generated start | Single marks |
+| 3–47 | 256-bit chunks | Generated start | Generated whole chunks except on arm64, then single marks |
+| 49–63 | 64-bit chunks | Generated start | Single marks |
 | 65–111 | 128-bit chunks | Generated start | Single marks |
 | 113–255 on arm64 | Only the 64-bit words with a mark | Single marks | Single marks |
 

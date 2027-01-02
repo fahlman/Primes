@@ -49,6 +49,12 @@ replace(vector, with: "trace.mark((\(base) + offset) * 8 + bit); " + vector)
 let spaced = "let marked = value | 1 << bit"
 replace(spaced, with: "trace.mark((\(base) + word * 8) * 8 + bit); " + spaced)
 
+// Confirm the actual dispatch for primes on both sides of the new cutoff.
+let wideCall = "markDenseMultiples(of: p, from: square, using: .wide)"
+let wordCall = "markDenseMultiples(of: p, from: square, using: .word)"
+replace(wideCall, with: "trace.wideFactors.append(p); " + wideCall)
+replace(wordCall, with: "trace.wordFactors.append(p); " + wordCall)
+
 // Require actual coverage of the two formerly out-of-order local paths.
 let armGroup = "markSparseWord(containing: bit)"
 replace(armGroup, with: "trace.armGroups += 1; " + armGroup)
@@ -59,6 +65,8 @@ code += #"""
 
 private struct MarkTrace {
     let limit: Int
+    var wideFactors: [Int] = []
+    var wordFactors: [Int] = []
     var factor = 1
     var expected = 0
     var end = 0
@@ -124,6 +132,9 @@ for limit in limits.sorted() {
     trace.finish()
     if limit >= 45 { precondition(trace.factorsOf45 == [3, 5]) }
     if limit == 1_000_000 {
+        precondition(trace.wideFactors.suffix(4).elementsEqual([37, 41, 43, 47]))
+        precondition(trace.wordFactors.first == 53)
+        print("Observed wide through 47 and word from 53.")
         #if arch(arm64)
         precondition(trace.armGroups > 0)
         print("Arm four-word groups checked at one million: \(trace.armGroups)")

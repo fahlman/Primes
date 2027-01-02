@@ -103,12 +103,12 @@ struct Verify {
         // A generated start needs the (chunkBits - 1)th multiple after the square to lie
         // in the sieve, or for factors above 64 in its last byte.
         // These are test ranges, independent of dispatch. For 64-bit dense chunks
-        // (33...63), even the second group ends by bit 1,983 + 63×63 + 2×64×63
+        // (49...63), even the second group ends by bit 1,983 + 63×63 + 2×64×63
         // = 14,016, inside the exhaustive small limits above. Keep testing 128-bit
         // boundaries through 127 even though that handler now stops at 111. The
         // overlap also exercises the transition to sparse or arm64 spaced marking.
         var chunkLimits = Set<Int>()
-        for (chunkBits, factors) in [(256, 3...31), (128, 65...127), (64, 113...255)] {
+        for (chunkBits, factors) in [(256, 3...47), (128, 65...127), (64, 113...255)] {
             for factor in factors where factor & 1 == 1 {
                 var aligned = (factor * factor - 3) / 2
                 let startFits = aligned + (chunkBits - 1) * factor

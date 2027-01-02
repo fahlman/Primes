@@ -54,7 +54,7 @@ final class PrimeSieve {
                 // Test every odd candidate here. Generated cases include composites
                 // such as 9 so the code never needs a precomputed list of primes.
                 // Finish p², p² + 2p, … in ascending order before testing the next p.
-                if p < 32 {
+                if p < 48 {
                     markDenseMultiples(of: p, from: square, using: .wide)
                 } else if p < 64 {
                     markDenseMultiples(of: p, from: square, using: .word)
@@ -394,8 +394,145 @@ final class PrimeSieve {
             markWideWord(group, 23, first: 16, 14, 12, 10, step: 31)
             markWideWord(group, 24, first: 8, 6, 4, 2, step: 31)
             return 6400
+        case 33:
+            markWideWord(group, 2, first: 31, 0, 2, 4, step: 33)
+            markWideWord(group, 3, first: 6, 8, 10, 12, step: 33)
+            markWideWord(group, 4, first: 14, 16, 18, 20, step: 33)
+            markWideWord(group, 5, first: 22, 24, 26, 28, step: 33)
+            markWideWord(group, 6, first: 30, 32, 1, 3, step: 33)
+            markWideWord(group, 7, first: 5, 7, 9, 11, step: 33)
+            markWideWord(group, 8, first: 13, 15, 17, 19, step: 33)
+            markWideWord(group, 9, first: 21, 23, 25, 27, step: 33)
+            markWideWord(group, 10, first: 29, 31, 0, 2, step: 33)
+            markWideWord(group, 11, first: 4, 6, 8, 10, step: 33)
+            markWideWord(group, 12, first: 12, 14, 16, 18, step: 33)
+            markWideWord(group, 13, first: 20, 22, 24, 26, step: 33)
+            markWideWord(group, 14, first: 28, 30, 32, 1, step: 33)
+            markWideWord(group, 15, first: 3, 5, 7, 9, step: 33)
+            markWideWord(group, 16, first: 11, 13, 15, 17, step: 33)
+            markWideWord(group, 17, first: 19, 21, 23, 25, step: 33)
+            markWideWord(group, 18, first: 27, 29, 31, 0, step: 33)
+            markWideWord(group, 19, first: 2, 4, 6, 8, step: 33)
+            markWideWord(group, 20, first: 10, 12, 14, 16, step: 33)
+            markWideWord(group, 21, first: 18, 20, 22, 24, step: 33)
+            markWideWord(group, 22, first: 26, 28, 30, 32, step: 33)
+            markWideWord(group, 23, first: 1, 3, 5, 7, step: 33)
+            markWideWord(group, 24, first: 9, 11, 13, 15, step: 33)
+            markWideWord(group, 25, first: 17, 19, 21, 23, step: 33)
+            markWideWord(group, 26, first: 25, 27, 29, 31, step: 33)
+            return 6912
+        case 35:
+            markWideWord(group, 2, first: 99, 35, 6, 12, step: 35)
+            markWideWord(group, 3, first: 18, 24, 30, 1, step: 35)
+            markWideWord(group, 4, first: 7, 13, 19, 25, step: 35)
+            markWideWord(group, 5, first: 31, 2, 8, 14, step: 35)
+            markWideWord(group, 6, first: 20, 26, 32, 3, step: 35)
+            markWideWord(group, 7, first: 9, 15, 21, 27, step: 35)
+            markWideWord(group, 8, first: 33, 4, 10, 16, step: 35)
+            markWideWord(group, 9, first: 22, 28, 34, 5, step: 35)
+            markWideWord(group, 10, first: 11, 17, 23, 29, step: 35)
+            return 2816
+        case 37:
+            markWideWord(group, 2, first: 171, 107, 43, 16, step: 37)
+            markWideWord(group, 3, first: 26, 36, 9, 19, step: 37)
+            markWideWord(group, 4, first: 29, 2, 12, 22, step: 37)
+            markWideWord(group, 5, first: 32, 5, 15, 25, step: 37)
+            markWideWord(group, 6, first: 35, 8, 18, 28, step: 37)
+            markWideWord(group, 7, first: 1, 11, 21, 31, step: 37)
+            markWideWord(group, 8, first: 4, 14, 24, 34, step: 37)
+            markWideWord(group, 9, first: 7, 17, 27, 0, step: 37)
+            markWideWord(group, 10, first: 10, 20, 30, 3, step: 37)
+            markWideWord(group, 11, first: 13, 23, 33, 6, step: 37)
+            markWideWord(group, 12, first: 16, 26, 36, 9, step: 37)
+            markWideWord(group, 13, first: 19, 29, 2, 12, step: 37)
+            markWideWord(group, 14, first: 22, 32, 5, 15, step: 37)
+            markWideWord(group, 15, first: 25, 35, 8, 18, step: 37)
+            markWideWord(group, 16, first: 28, 1, 11, 21, step: 37)
+            markWideWord(group, 17, first: 31, 4, 14, 24, step: 37)
+            markWideWord(group, 18, first: 34, 7, 17, 27, step: 37)
+            return 4864
+        case 39:
+            markWideWord(group, 2, first: 247, 183, 119, 55, step: 39)
+            markWideWord(group, 3, first: 30, 5, 19, 33, step: 39)
+            markWideWord(group, 4, first: 8, 22, 36, 11, step: 39)
+            markWideWord(group, 5, first: 25, 0, 14, 28, step: 39)
+            markWideWord(group, 6, first: 3, 17, 31, 6, step: 39)
+            markWideWord(group, 7, first: 20, 34, 9, 23, step: 39)
+            markWideWord(group, 8, first: 37, 12, 26, 1, step: 39)
+            markWideWord(group, 9, first: 15, 29, 4, 18, step: 39)
+            markWideWord(group, 10, first: 32, 7, 21, 35, step: 39)
+            markWideWord(group, 11, first: 10, 24, 38, 13, step: 39)
+            markWideWord(group, 12, first: 27, 2, 16, 30, step: 39)
+            markWideWord(group, 13, first: 5, 19, 33, 8, step: 39)
+            markWideWord(group, 14, first: 22, 36, 11, 25, step: 39)
+            return 3840
+        case 41:
+            markWideWord(group, 3, first: 71, 7, 25, 2, step: 41)
+            markWideWord(group, 4, first: 20, 38, 15, 33, step: 41)
+            markWideWord(group, 5, first: 10, 28, 5, 23, step: 41)
+            return 1536
+        case 43:
+            markWideWord(group, 3, first: 155, 91, 27, 6, step: 43)
+            markWideWord(group, 4, first: 28, 7, 29, 8, step: 43)
+            markWideWord(group, 5, first: 30, 9, 31, 10, step: 43)
+            markWideWord(group, 6, first: 32, 11, 33, 12, step: 43)
+            markWideWord(group, 7, first: 34, 13, 35, 14, step: 43)
+            markWideWord(group, 8, first: 36, 15, 37, 16, step: 43)
+            markWideWord(group, 9, first: 38, 17, 39, 18, step: 43)
+            markWideWord(group, 10, first: 40, 19, 41, 20, step: 43)
+            markWideWord(group, 11, first: 42, 21, 0, 22, step: 43)
+            markWideWord(group, 12, first: 1, 23, 2, 24, step: 43)
+            markWideWord(group, 13, first: 3, 25, 4, 26, step: 43)
+            markWideWord(group, 14, first: 5, 27, 6, 28, step: 43)
+            markWideWord(group, 15, first: 7, 29, 8, 30, step: 43)
+            markWideWord(group, 16, first: 9, 31, 10, 32, step: 43)
+            markWideWord(group, 17, first: 11, 33, 12, 34, step: 43)
+            markWideWord(group, 18, first: 13, 35, 14, 36, step: 43)
+            markWideWord(group, 19, first: 15, 37, 16, 38, step: 43)
+            markWideWord(group, 20, first: 17, 39, 18, 40, step: 43)
+            markWideWord(group, 21, first: 19, 41, 20, 42, step: 43)
+            markWideWord(group, 22, first: 21, 0, 22, 1, step: 43)
+            markWideWord(group, 23, first: 23, 2, 24, 3, step: 43)
+            markWideWord(group, 24, first: 25, 4, 26, 5, step: 43)
+            markWideWord(group, 25, first: 27, 6, 28, 7, step: 43)
+            markWideWord(group, 26, first: 29, 8, 30, 9, step: 43)
+            markWideWord(group, 27, first: 31, 10, 32, 11, step: 43)
+            markWideWord(group, 28, first: 33, 12, 34, 13, step: 43)
+            markWideWord(group, 29, first: 35, 14, 36, 15, step: 43)
+            markWideWord(group, 30, first: 37, 16, 38, 17, step: 43)
+            markWideWord(group, 31, first: 39, 18, 40, 19, step: 43)
+            markWideWord(group, 32, first: 41, 20, 42, 21, step: 43)
+            return 8448
+        case 45:
+            markWideWord(group, 3, first: 243, 179, 115, 51, step: 45)
+            markWideWord(group, 4, first: 32, 13, 39, 20, step: 45)
+            markWideWord(group, 5, first: 1, 27, 8, 34, step: 45)
+            markWideWord(group, 6, first: 15, 41, 22, 3, step: 45)
+            markWideWord(group, 7, first: 29, 10, 36, 17, step: 45)
+            markWideWord(group, 8, first: 43, 24, 5, 31, step: 45)
+            markWideWord(group, 9, first: 12, 38, 19, 0, step: 45)
+            markWideWord(group, 10, first: 26, 7, 33, 14, step: 45)
+            markWideWord(group, 11, first: 40, 21, 2, 28, step: 45)
+            markWideWord(group, 12, first: 9, 35, 16, 42, step: 45)
+            markWideWord(group, 13, first: 23, 4, 30, 11, step: 45)
+            markWideWord(group, 14, first: 37, 18, 44, 25, step: 45)
+            markWideWord(group, 15, first: 6, 32, 13, 39, step: 45)
+            markWideWord(group, 16, first: 20, 1, 27, 8, step: 45)
+            markWideWord(group, 17, first: 34, 15, 41, 22, step: 45)
+            markWideWord(group, 18, first: 3, 29, 10, 36, step: 45)
+            markWideWord(group, 19, first: 17, 43, 24, 5, step: 45)
+            markWideWord(group, 20, first: 31, 12, 38, 19, step: 45)
+            return 5376
+        case 47:
+            markWideWord(group, 4, first: 79, 15, 45, 28, step: 47)
+            markWideWord(group, 5, first: 11, 41, 24, 7, step: 47)
+            markWideWord(group, 6, first: 37, 20, 3, 33, step: 47)
+            markWideWord(group, 7, first: 16, 46, 29, 12, step: 47)
+            markWideWord(group, 8, first: 42, 25, 8, 38, step: 47)
+            markWideWord(group, 9, first: 21, 4, 34, 17, step: 47)
+            return 2560
         default:
-            preconditionFailure("Wide-dense marking requires an odd factor from 3 to 31")
+            preconditionFailure("Wide-dense marking requires an odd factor from 3 to 47")
         }
         // END GENERATED START 256
     }
@@ -405,187 +542,6 @@ final class PrimeSieve {
         let group = UnsafeMutableRawPointer(storage)
         // BEGIN GENERATED START 64
         switch p {
-        case 33:
-            markWord(group, 8, first: 31, step: 33)
-            return 576
-        case 35:
-            markWord(group, 9, first: 35, step: 35)
-            markWord(group, 10, first: 6, step: 35)
-            markWord(group, 11, first: 12, step: 35)
-            markWord(group, 12, first: 18, step: 35)
-            markWord(group, 13, first: 24, step: 35)
-            markWord(group, 14, first: 30, step: 35)
-            markWord(group, 15, first: 1, step: 35)
-            markWord(group, 16, first: 7, step: 35)
-            markWord(group, 17, first: 13, step: 35)
-            markWord(group, 18, first: 19, step: 35)
-            markWord(group, 19, first: 25, step: 35)
-            markWord(group, 20, first: 31, step: 35)
-            markWord(group, 21, first: 2, step: 35)
-            markWord(group, 22, first: 8, step: 35)
-            markWord(group, 23, first: 14, step: 35)
-            markWord(group, 24, first: 20, step: 35)
-            markWord(group, 25, first: 26, step: 35)
-            markWord(group, 26, first: 32, step: 35)
-            markWord(group, 27, first: 3, step: 35)
-            markWord(group, 28, first: 9, step: 35)
-            markWord(group, 29, first: 15, step: 35)
-            markWord(group, 30, first: 21, step: 35)
-            markWord(group, 31, first: 27, step: 35)
-            markWord(group, 32, first: 33, step: 35)
-            markWord(group, 33, first: 4, step: 35)
-            markWord(group, 34, first: 10, step: 35)
-            markWord(group, 35, first: 16, step: 35)
-            markWord(group, 36, first: 22, step: 35)
-            markWord(group, 37, first: 28, step: 35)
-            markWord(group, 38, first: 34, step: 35)
-            markWord(group, 39, first: 5, step: 35)
-            markWord(group, 40, first: 11, step: 35)
-            markWord(group, 41, first: 17, step: 35)
-            markWord(group, 42, first: 23, step: 35)
-            markWord(group, 43, first: 29, step: 35)
-            return 2816
-        case 37:
-            markWord(group, 10, first: 43, step: 37)
-            markWord(group, 11, first: 16, step: 37)
-            markWord(group, 12, first: 26, step: 37)
-            markWord(group, 13, first: 36, step: 37)
-            markWord(group, 14, first: 9, step: 37)
-            markWord(group, 15, first: 19, step: 37)
-            markWord(group, 16, first: 29, step: 37)
-            markWord(group, 17, first: 2, step: 37)
-            markWord(group, 18, first: 12, step: 37)
-            markWord(group, 19, first: 22, step: 37)
-            markWord(group, 20, first: 32, step: 37)
-            markWord(group, 21, first: 5, step: 37)
-            markWord(group, 22, first: 15, step: 37)
-            markWord(group, 23, first: 25, step: 37)
-            markWord(group, 24, first: 35, step: 37)
-            markWord(group, 25, first: 8, step: 37)
-            markWord(group, 26, first: 18, step: 37)
-            markWord(group, 27, first: 28, step: 37)
-            markWord(group, 28, first: 1, step: 37)
-            markWord(group, 29, first: 11, step: 37)
-            markWord(group, 30, first: 21, step: 37)
-            markWord(group, 31, first: 31, step: 37)
-            markWord(group, 32, first: 4, step: 37)
-            markWord(group, 33, first: 14, step: 37)
-            markWord(group, 34, first: 24, step: 37)
-            markWord(group, 35, first: 34, step: 37)
-            markWord(group, 36, first: 7, step: 37)
-            markWord(group, 37, first: 17, step: 37)
-            markWord(group, 38, first: 27, step: 37)
-            return 2496
-        case 39:
-            markWord(group, 11, first: 55, step: 39)
-            markWord(group, 12, first: 30, step: 39)
-            markWord(group, 13, first: 5, step: 39)
-            markWord(group, 14, first: 19, step: 39)
-            markWord(group, 15, first: 33, step: 39)
-            markWord(group, 16, first: 8, step: 39)
-            markWord(group, 17, first: 22, step: 39)
-            markWord(group, 18, first: 36, step: 39)
-            markWord(group, 19, first: 11, step: 39)
-            markWord(group, 20, first: 25, step: 39)
-            return 1344
-        case 41:
-            markWord(group, 13, first: 7, step: 41)
-            markWord(group, 14, first: 25, step: 41)
-            markWord(group, 15, first: 2, step: 41)
-            markWord(group, 16, first: 20, step: 41)
-            markWord(group, 17, first: 38, step: 41)
-            markWord(group, 18, first: 15, step: 41)
-            markWord(group, 19, first: 33, step: 41)
-            markWord(group, 20, first: 10, step: 41)
-            markWord(group, 21, first: 28, step: 41)
-            markWord(group, 22, first: 5, step: 41)
-            markWord(group, 23, first: 23, step: 41)
-            return 1536
-        case 43:
-            markWord(group, 14, first: 27, step: 43)
-            markWord(group, 15, first: 6, step: 43)
-            markWord(group, 16, first: 28, step: 43)
-            markWord(group, 17, first: 7, step: 43)
-            markWord(group, 18, first: 29, step: 43)
-            markWord(group, 19, first: 8, step: 43)
-            markWord(group, 20, first: 30, step: 43)
-            markWord(group, 21, first: 9, step: 43)
-            markWord(group, 22, first: 31, step: 43)
-            markWord(group, 23, first: 10, step: 43)
-            markWord(group, 24, first: 32, step: 43)
-            markWord(group, 25, first: 11, step: 43)
-            markWord(group, 26, first: 33, step: 43)
-            markWord(group, 27, first: 12, step: 43)
-            markWord(group, 28, first: 34, step: 43)
-            markWord(group, 29, first: 13, step: 43)
-            markWord(group, 30, first: 35, step: 43)
-            markWord(group, 31, first: 14, step: 43)
-            markWord(group, 32, first: 36, step: 43)
-            markWord(group, 33, first: 15, step: 43)
-            markWord(group, 34, first: 37, step: 43)
-            markWord(group, 35, first: 16, step: 43)
-            markWord(group, 36, first: 38, step: 43)
-            markWord(group, 37, first: 17, step: 43)
-            markWord(group, 38, first: 39, step: 43)
-            markWord(group, 39, first: 18, step: 43)
-            markWord(group, 40, first: 40, step: 43)
-            markWord(group, 41, first: 19, step: 43)
-            markWord(group, 42, first: 41, step: 43)
-            markWord(group, 43, first: 20, step: 43)
-            markWord(group, 44, first: 42, step: 43)
-            markWord(group, 45, first: 21, step: 43)
-            return 2944
-        case 45:
-            markWord(group, 15, first: 51, step: 45)
-            markWord(group, 16, first: 32, step: 45)
-            markWord(group, 17, first: 13, step: 45)
-            markWord(group, 18, first: 39, step: 45)
-            markWord(group, 19, first: 20, step: 45)
-            markWord(group, 20, first: 1, step: 45)
-            markWord(group, 21, first: 27, step: 45)
-            markWord(group, 22, first: 8, step: 45)
-            markWord(group, 23, first: 34, step: 45)
-            markWord(group, 24, first: 15, step: 45)
-            markWord(group, 25, first: 41, step: 45)
-            markWord(group, 26, first: 22, step: 45)
-            markWord(group, 27, first: 3, step: 45)
-            markWord(group, 28, first: 29, step: 45)
-            markWord(group, 29, first: 10, step: 45)
-            markWord(group, 30, first: 36, step: 45)
-            markWord(group, 31, first: 17, step: 45)
-            markWord(group, 32, first: 43, step: 45)
-            markWord(group, 33, first: 24, step: 45)
-            markWord(group, 34, first: 5, step: 45)
-            markWord(group, 35, first: 31, step: 45)
-            markWord(group, 36, first: 12, step: 45)
-            markWord(group, 37, first: 38, step: 45)
-            markWord(group, 38, first: 19, step: 45)
-            return 2496
-        case 47:
-            markWord(group, 17, first: 15, step: 47)
-            markWord(group, 18, first: 45, step: 47)
-            markWord(group, 19, first: 28, step: 47)
-            markWord(group, 20, first: 11, step: 47)
-            markWord(group, 21, first: 41, step: 47)
-            markWord(group, 22, first: 24, step: 47)
-            markWord(group, 23, first: 7, step: 47)
-            markWord(group, 24, first: 37, step: 47)
-            markWord(group, 25, first: 20, step: 47)
-            markWord(group, 26, first: 3, step: 47)
-            markWord(group, 27, first: 33, step: 47)
-            markWord(group, 28, first: 16, step: 47)
-            markWord(group, 29, first: 46, step: 47)
-            markWord(group, 30, first: 29, step: 47)
-            markWord(group, 31, first: 12, step: 47)
-            markWord(group, 32, first: 42, step: 47)
-            markWord(group, 33, first: 25, step: 47)
-            markWord(group, 34, first: 8, step: 47)
-            markWord(group, 35, first: 38, step: 47)
-            markWord(group, 36, first: 21, step: 47)
-            markWord(group, 37, first: 4, step: 47)
-            markWord(group, 38, first: 34, step: 47)
-            markWord(group, 39, first: 17, step: 47)
-            return 2560
         case 49:
             markWord(group, 18, first: 47, step: 49)
             markWord(group, 19, first: 32, step: 49)
@@ -832,7 +788,7 @@ final class PrimeSieve {
             markWord(group, 92, first: 1, step: 63)
             return 5952
         default:
-            preconditionFailure("Word-dense marking requires an odd factor from 33 to 63")
+            preconditionFailure("Word-dense marking requires an odd factor from 49 to 63")
         }
         // END GENERATED START 64
     }
@@ -2225,8 +2181,328 @@ final class PrimeSieve {
             if chunks > 27 { markWideWord(group, 27, first: 1, 30, 28, 26, step: 31) }
             if chunks > 28 { markWideWord(group, 28, first: 24, 22, 20, 18, step: 31) }
             if chunks > 29 { markWideWord(group, 29, first: 16, 14, 12, 10, step: 31) }
+        case 33:
+            if chunks > 0 { markWideWord(group, 0, first: 0, 2, 4, 6, step: 33) }
+            if chunks > 1 { markWideWord(group, 1, first: 8, 10, 12, 14, step: 33) }
+            if chunks > 2 { markWideWord(group, 2, first: 16, 18, 20, 22, step: 33) }
+            if chunks > 3 { markWideWord(group, 3, first: 24, 26, 28, 30, step: 33) }
+            if chunks > 4 { markWideWord(group, 4, first: 32, 1, 3, 5, step: 33) }
+            if chunks > 5 { markWideWord(group, 5, first: 7, 9, 11, 13, step: 33) }
+            if chunks > 6 { markWideWord(group, 6, first: 15, 17, 19, 21, step: 33) }
+            if chunks > 7 { markWideWord(group, 7, first: 23, 25, 27, 29, step: 33) }
+            if chunks > 8 { markWideWord(group, 8, first: 31, 0, 2, 4, step: 33) }
+            if chunks > 9 { markWideWord(group, 9, first: 6, 8, 10, 12, step: 33) }
+            if chunks > 10 { markWideWord(group, 10, first: 14, 16, 18, 20, step: 33) }
+            if chunks > 11 { markWideWord(group, 11, first: 22, 24, 26, 28, step: 33) }
+            if chunks > 12 { markWideWord(group, 12, first: 30, 32, 1, 3, step: 33) }
+            if chunks > 13 { markWideWord(group, 13, first: 5, 7, 9, 11, step: 33) }
+            if chunks > 14 { markWideWord(group, 14, first: 13, 15, 17, 19, step: 33) }
+            if chunks > 15 { markWideWord(group, 15, first: 21, 23, 25, 27, step: 33) }
+            if chunks > 16 { markWideWord(group, 16, first: 29, 31, 0, 2, step: 33) }
+            if chunks > 17 { markWideWord(group, 17, first: 4, 6, 8, 10, step: 33) }
+            if chunks > 18 { markWideWord(group, 18, first: 12, 14, 16, 18, step: 33) }
+            if chunks > 19 { markWideWord(group, 19, first: 20, 22, 24, 26, step: 33) }
+            if chunks > 20 { markWideWord(group, 20, first: 28, 30, 32, 1, step: 33) }
+            if chunks > 21 { markWideWord(group, 21, first: 3, 5, 7, 9, step: 33) }
+            if chunks > 22 { markWideWord(group, 22, first: 11, 13, 15, 17, step: 33) }
+            if chunks > 23 { markWideWord(group, 23, first: 19, 21, 23, 25, step: 33) }
+            if chunks > 24 { markWideWord(group, 24, first: 27, 29, 31, 0, step: 33) }
+            if chunks > 25 { markWideWord(group, 25, first: 2, 4, 6, 8, step: 33) }
+            if chunks > 26 { markWideWord(group, 26, first: 10, 12, 14, 16, step: 33) }
+            if chunks > 27 { markWideWord(group, 27, first: 18, 20, 22, 24, step: 33) }
+            if chunks > 28 { markWideWord(group, 28, first: 26, 28, 30, 32, step: 33) }
+            if chunks > 29 { markWideWord(group, 29, first: 1, 3, 5, 7, step: 33) }
+            if chunks > 30 { markWideWord(group, 30, first: 9, 11, 13, 15, step: 33) }
+            if chunks > 31 { markWideWord(group, 31, first: 17, 19, 21, 23, step: 33) }
+        case 35:
+            if chunks > 0 { markWideWord(group, 0, first: 0, 6, 12, 18, step: 35) }
+            if chunks > 1 { markWideWord(group, 1, first: 24, 30, 1, 7, step: 35) }
+            if chunks > 2 { markWideWord(group, 2, first: 13, 19, 25, 31, step: 35) }
+            if chunks > 3 { markWideWord(group, 3, first: 2, 8, 14, 20, step: 35) }
+            if chunks > 4 { markWideWord(group, 4, first: 26, 32, 3, 9, step: 35) }
+            if chunks > 5 { markWideWord(group, 5, first: 15, 21, 27, 33, step: 35) }
+            if chunks > 6 { markWideWord(group, 6, first: 4, 10, 16, 22, step: 35) }
+            if chunks > 7 { markWideWord(group, 7, first: 28, 34, 5, 11, step: 35) }
+            if chunks > 8 { markWideWord(group, 8, first: 17, 23, 29, 0, step: 35) }
+            if chunks > 9 { markWideWord(group, 9, first: 6, 12, 18, 24, step: 35) }
+            if chunks > 10 { markWideWord(group, 10, first: 30, 1, 7, 13, step: 35) }
+            if chunks > 11 { markWideWord(group, 11, first: 19, 25, 31, 2, step: 35) }
+            if chunks > 12 { markWideWord(group, 12, first: 8, 14, 20, 26, step: 35) }
+            if chunks > 13 { markWideWord(group, 13, first: 32, 3, 9, 15, step: 35) }
+            if chunks > 14 { markWideWord(group, 14, first: 21, 27, 33, 4, step: 35) }
+            if chunks > 15 { markWideWord(group, 15, first: 10, 16, 22, 28, step: 35) }
+            if chunks > 16 { markWideWord(group, 16, first: 34, 5, 11, 17, step: 35) }
+            if chunks > 17 { markWideWord(group, 17, first: 23, 29, 0, 6, step: 35) }
+            if chunks > 18 { markWideWord(group, 18, first: 12, 18, 24, 30, step: 35) }
+            if chunks > 19 { markWideWord(group, 19, first: 1, 7, 13, 19, step: 35) }
+            if chunks > 20 { markWideWord(group, 20, first: 25, 31, 2, 8, step: 35) }
+            if chunks > 21 { markWideWord(group, 21, first: 14, 20, 26, 32, step: 35) }
+            if chunks > 22 { markWideWord(group, 22, first: 3, 9, 15, 21, step: 35) }
+            if chunks > 23 { markWideWord(group, 23, first: 27, 33, 4, 10, step: 35) }
+            if chunks > 24 { markWideWord(group, 24, first: 16, 22, 28, 34, step: 35) }
+            if chunks > 25 { markWideWord(group, 25, first: 5, 11, 17, 23, step: 35) }
+            if chunks > 26 { markWideWord(group, 26, first: 29, 0, 6, 12, step: 35) }
+            if chunks > 27 { markWideWord(group, 27, first: 18, 24, 30, 1, step: 35) }
+            if chunks > 28 { markWideWord(group, 28, first: 7, 13, 19, 25, step: 35) }
+            if chunks > 29 { markWideWord(group, 29, first: 31, 2, 8, 14, step: 35) }
+            if chunks > 30 { markWideWord(group, 30, first: 20, 26, 32, 3, step: 35) }
+            if chunks > 31 { markWideWord(group, 31, first: 9, 15, 21, 27, step: 35) }
+            if chunks > 32 { markWideWord(group, 32, first: 33, 4, 10, 16, step: 35) }
+            if chunks > 33 { markWideWord(group, 33, first: 22, 28, 34, 5, step: 35) }
+        case 37:
+            if chunks > 0 { markWideWord(group, 0, first: 0, 10, 20, 30, step: 37) }
+            if chunks > 1 { markWideWord(group, 1, first: 3, 13, 23, 33, step: 37) }
+            if chunks > 2 { markWideWord(group, 2, first: 6, 16, 26, 36, step: 37) }
+            if chunks > 3 { markWideWord(group, 3, first: 9, 19, 29, 2, step: 37) }
+            if chunks > 4 { markWideWord(group, 4, first: 12, 22, 32, 5, step: 37) }
+            if chunks > 5 { markWideWord(group, 5, first: 15, 25, 35, 8, step: 37) }
+            if chunks > 6 { markWideWord(group, 6, first: 18, 28, 1, 11, step: 37) }
+            if chunks > 7 { markWideWord(group, 7, first: 21, 31, 4, 14, step: 37) }
+            if chunks > 8 { markWideWord(group, 8, first: 24, 34, 7, 17, step: 37) }
+            if chunks > 9 { markWideWord(group, 9, first: 27, 0, 10, 20, step: 37) }
+            if chunks > 10 { markWideWord(group, 10, first: 30, 3, 13, 23, step: 37) }
+            if chunks > 11 { markWideWord(group, 11, first: 33, 6, 16, 26, step: 37) }
+            if chunks > 12 { markWideWord(group, 12, first: 36, 9, 19, 29, step: 37) }
+            if chunks > 13 { markWideWord(group, 13, first: 2, 12, 22, 32, step: 37) }
+            if chunks > 14 { markWideWord(group, 14, first: 5, 15, 25, 35, step: 37) }
+            if chunks > 15 { markWideWord(group, 15, first: 8, 18, 28, 1, step: 37) }
+            if chunks > 16 { markWideWord(group, 16, first: 11, 21, 31, 4, step: 37) }
+            if chunks > 17 { markWideWord(group, 17, first: 14, 24, 34, 7, step: 37) }
+            if chunks > 18 { markWideWord(group, 18, first: 17, 27, 0, 10, step: 37) }
+            if chunks > 19 { markWideWord(group, 19, first: 20, 30, 3, 13, step: 37) }
+            if chunks > 20 { markWideWord(group, 20, first: 23, 33, 6, 16, step: 37) }
+            if chunks > 21 { markWideWord(group, 21, first: 26, 36, 9, 19, step: 37) }
+            if chunks > 22 { markWideWord(group, 22, first: 29, 2, 12, 22, step: 37) }
+            if chunks > 23 { markWideWord(group, 23, first: 32, 5, 15, 25, step: 37) }
+            if chunks > 24 { markWideWord(group, 24, first: 35, 8, 18, 28, step: 37) }
+            if chunks > 25 { markWideWord(group, 25, first: 1, 11, 21, 31, step: 37) }
+            if chunks > 26 { markWideWord(group, 26, first: 4, 14, 24, 34, step: 37) }
+            if chunks > 27 { markWideWord(group, 27, first: 7, 17, 27, 0, step: 37) }
+            if chunks > 28 { markWideWord(group, 28, first: 10, 20, 30, 3, step: 37) }
+            if chunks > 29 { markWideWord(group, 29, first: 13, 23, 33, 6, step: 37) }
+            if chunks > 30 { markWideWord(group, 30, first: 16, 26, 36, 9, step: 37) }
+            if chunks > 31 { markWideWord(group, 31, first: 19, 29, 2, 12, step: 37) }
+            if chunks > 32 { markWideWord(group, 32, first: 22, 32, 5, 15, step: 37) }
+            if chunks > 33 { markWideWord(group, 33, first: 25, 35, 8, 18, step: 37) }
+            if chunks > 34 { markWideWord(group, 34, first: 28, 1, 11, 21, step: 37) }
+            if chunks > 35 { markWideWord(group, 35, first: 31, 4, 14, 24, step: 37) }
+        case 39:
+            if chunks > 0 { markWideWord(group, 0, first: 0, 14, 28, 3, step: 39) }
+            if chunks > 1 { markWideWord(group, 1, first: 17, 31, 6, 20, step: 39) }
+            if chunks > 2 { markWideWord(group, 2, first: 34, 9, 23, 37, step: 39) }
+            if chunks > 3 { markWideWord(group, 3, first: 12, 26, 1, 15, step: 39) }
+            if chunks > 4 { markWideWord(group, 4, first: 29, 4, 18, 32, step: 39) }
+            if chunks > 5 { markWideWord(group, 5, first: 7, 21, 35, 10, step: 39) }
+            if chunks > 6 { markWideWord(group, 6, first: 24, 38, 13, 27, step: 39) }
+            if chunks > 7 { markWideWord(group, 7, first: 2, 16, 30, 5, step: 39) }
+            if chunks > 8 { markWideWord(group, 8, first: 19, 33, 8, 22, step: 39) }
+            if chunks > 9 { markWideWord(group, 9, first: 36, 11, 25, 0, step: 39) }
+            if chunks > 10 { markWideWord(group, 10, first: 14, 28, 3, 17, step: 39) }
+            if chunks > 11 { markWideWord(group, 11, first: 31, 6, 20, 34, step: 39) }
+            if chunks > 12 { markWideWord(group, 12, first: 9, 23, 37, 12, step: 39) }
+            if chunks > 13 { markWideWord(group, 13, first: 26, 1, 15, 29, step: 39) }
+            if chunks > 14 { markWideWord(group, 14, first: 4, 18, 32, 7, step: 39) }
+            if chunks > 15 { markWideWord(group, 15, first: 21, 35, 10, 24, step: 39) }
+            if chunks > 16 { markWideWord(group, 16, first: 38, 13, 27, 2, step: 39) }
+            if chunks > 17 { markWideWord(group, 17, first: 16, 30, 5, 19, step: 39) }
+            if chunks > 18 { markWideWord(group, 18, first: 33, 8, 22, 36, step: 39) }
+            if chunks > 19 { markWideWord(group, 19, first: 11, 25, 0, 14, step: 39) }
+            if chunks > 20 { markWideWord(group, 20, first: 28, 3, 17, 31, step: 39) }
+            if chunks > 21 { markWideWord(group, 21, first: 6, 20, 34, 9, step: 39) }
+            if chunks > 22 { markWideWord(group, 22, first: 23, 37, 12, 26, step: 39) }
+            if chunks > 23 { markWideWord(group, 23, first: 1, 15, 29, 4, step: 39) }
+            if chunks > 24 { markWideWord(group, 24, first: 18, 32, 7, 21, step: 39) }
+            if chunks > 25 { markWideWord(group, 25, first: 35, 10, 24, 38, step: 39) }
+            if chunks > 26 { markWideWord(group, 26, first: 13, 27, 2, 16, step: 39) }
+            if chunks > 27 { markWideWord(group, 27, first: 30, 5, 19, 33, step: 39) }
+            if chunks > 28 { markWideWord(group, 28, first: 8, 22, 36, 11, step: 39) }
+            if chunks > 29 { markWideWord(group, 29, first: 25, 0, 14, 28, step: 39) }
+            if chunks > 30 { markWideWord(group, 30, first: 3, 17, 31, 6, step: 39) }
+            if chunks > 31 { markWideWord(group, 31, first: 20, 34, 9, 23, step: 39) }
+            if chunks > 32 { markWideWord(group, 32, first: 37, 12, 26, 1, step: 39) }
+            if chunks > 33 { markWideWord(group, 33, first: 15, 29, 4, 18, step: 39) }
+            if chunks > 34 { markWideWord(group, 34, first: 32, 7, 21, 35, step: 39) }
+            if chunks > 35 { markWideWord(group, 35, first: 10, 24, 38, 13, step: 39) }
+            if chunks > 36 { markWideWord(group, 36, first: 27, 2, 16, 30, step: 39) }
+            if chunks > 37 { markWideWord(group, 37, first: 5, 19, 33, 8, step: 39) }
+        case 41:
+            if chunks > 0 { markWideWord(group, 0, first: 0, 18, 36, 13, step: 41) }
+            if chunks > 1 { markWideWord(group, 1, first: 31, 8, 26, 3, step: 41) }
+            if chunks > 2 { markWideWord(group, 2, first: 21, 39, 16, 34, step: 41) }
+            if chunks > 3 { markWideWord(group, 3, first: 11, 29, 6, 24, step: 41) }
+            if chunks > 4 { markWideWord(group, 4, first: 1, 19, 37, 14, step: 41) }
+            if chunks > 5 { markWideWord(group, 5, first: 32, 9, 27, 4, step: 41) }
+            if chunks > 6 { markWideWord(group, 6, first: 22, 40, 17, 35, step: 41) }
+            if chunks > 7 { markWideWord(group, 7, first: 12, 30, 7, 25, step: 41) }
+            if chunks > 8 { markWideWord(group, 8, first: 2, 20, 38, 15, step: 41) }
+            if chunks > 9 { markWideWord(group, 9, first: 33, 10, 28, 5, step: 41) }
+            if chunks > 10 { markWideWord(group, 10, first: 23, 0, 18, 36, step: 41) }
+            if chunks > 11 { markWideWord(group, 11, first: 13, 31, 8, 26, step: 41) }
+            if chunks > 12 { markWideWord(group, 12, first: 3, 21, 39, 16, step: 41) }
+            if chunks > 13 { markWideWord(group, 13, first: 34, 11, 29, 6, step: 41) }
+            if chunks > 14 { markWideWord(group, 14, first: 24, 1, 19, 37, step: 41) }
+            if chunks > 15 { markWideWord(group, 15, first: 14, 32, 9, 27, step: 41) }
+            if chunks > 16 { markWideWord(group, 16, first: 4, 22, 40, 17, step: 41) }
+            if chunks > 17 { markWideWord(group, 17, first: 35, 12, 30, 7, step: 41) }
+            if chunks > 18 { markWideWord(group, 18, first: 25, 2, 20, 38, step: 41) }
+            if chunks > 19 { markWideWord(group, 19, first: 15, 33, 10, 28, step: 41) }
+            if chunks > 20 { markWideWord(group, 20, first: 5, 23, 0, 18, step: 41) }
+            if chunks > 21 { markWideWord(group, 21, first: 36, 13, 31, 8, step: 41) }
+            if chunks > 22 { markWideWord(group, 22, first: 26, 3, 21, 39, step: 41) }
+            if chunks > 23 { markWideWord(group, 23, first: 16, 34, 11, 29, step: 41) }
+            if chunks > 24 { markWideWord(group, 24, first: 6, 24, 1, 19, step: 41) }
+            if chunks > 25 { markWideWord(group, 25, first: 37, 14, 32, 9, step: 41) }
+            if chunks > 26 { markWideWord(group, 26, first: 27, 4, 22, 40, step: 41) }
+            if chunks > 27 { markWideWord(group, 27, first: 17, 35, 12, 30, step: 41) }
+            if chunks > 28 { markWideWord(group, 28, first: 7, 25, 2, 20, step: 41) }
+            if chunks > 29 { markWideWord(group, 29, first: 38, 15, 33, 10, step: 41) }
+            if chunks > 30 { markWideWord(group, 30, first: 28, 5, 23, 0, step: 41) }
+            if chunks > 31 { markWideWord(group, 31, first: 18, 36, 13, 31, step: 41) }
+            if chunks > 32 { markWideWord(group, 32, first: 8, 26, 3, 21, step: 41) }
+            if chunks > 33 { markWideWord(group, 33, first: 39, 16, 34, 11, step: 41) }
+            if chunks > 34 { markWideWord(group, 34, first: 29, 6, 24, 1, step: 41) }
+            if chunks > 35 { markWideWord(group, 35, first: 19, 37, 14, 32, step: 41) }
+            if chunks > 36 { markWideWord(group, 36, first: 9, 27, 4, 22, step: 41) }
+            if chunks > 37 { markWideWord(group, 37, first: 40, 17, 35, 12, step: 41) }
+            if chunks > 38 { markWideWord(group, 38, first: 30, 7, 25, 2, step: 41) }
+            if chunks > 39 { markWideWord(group, 39, first: 20, 38, 15, 33, step: 41) }
+        case 43:
+            if chunks > 0 { markWideWord(group, 0, first: 0, 22, 1, 23, step: 43) }
+            if chunks > 1 { markWideWord(group, 1, first: 2, 24, 3, 25, step: 43) }
+            if chunks > 2 { markWideWord(group, 2, first: 4, 26, 5, 27, step: 43) }
+            if chunks > 3 { markWideWord(group, 3, first: 6, 28, 7, 29, step: 43) }
+            if chunks > 4 { markWideWord(group, 4, first: 8, 30, 9, 31, step: 43) }
+            if chunks > 5 { markWideWord(group, 5, first: 10, 32, 11, 33, step: 43) }
+            if chunks > 6 { markWideWord(group, 6, first: 12, 34, 13, 35, step: 43) }
+            if chunks > 7 { markWideWord(group, 7, first: 14, 36, 15, 37, step: 43) }
+            if chunks > 8 { markWideWord(group, 8, first: 16, 38, 17, 39, step: 43) }
+            if chunks > 9 { markWideWord(group, 9, first: 18, 40, 19, 41, step: 43) }
+            if chunks > 10 { markWideWord(group, 10, first: 20, 42, 21, 0, step: 43) }
+            if chunks > 11 { markWideWord(group, 11, first: 22, 1, 23, 2, step: 43) }
+            if chunks > 12 { markWideWord(group, 12, first: 24, 3, 25, 4, step: 43) }
+            if chunks > 13 { markWideWord(group, 13, first: 26, 5, 27, 6, step: 43) }
+            if chunks > 14 { markWideWord(group, 14, first: 28, 7, 29, 8, step: 43) }
+            if chunks > 15 { markWideWord(group, 15, first: 30, 9, 31, 10, step: 43) }
+            if chunks > 16 { markWideWord(group, 16, first: 32, 11, 33, 12, step: 43) }
+            if chunks > 17 { markWideWord(group, 17, first: 34, 13, 35, 14, step: 43) }
+            if chunks > 18 { markWideWord(group, 18, first: 36, 15, 37, 16, step: 43) }
+            if chunks > 19 { markWideWord(group, 19, first: 38, 17, 39, 18, step: 43) }
+            if chunks > 20 { markWideWord(group, 20, first: 40, 19, 41, 20, step: 43) }
+            if chunks > 21 { markWideWord(group, 21, first: 42, 21, 0, 22, step: 43) }
+            if chunks > 22 { markWideWord(group, 22, first: 1, 23, 2, 24, step: 43) }
+            if chunks > 23 { markWideWord(group, 23, first: 3, 25, 4, 26, step: 43) }
+            if chunks > 24 { markWideWord(group, 24, first: 5, 27, 6, 28, step: 43) }
+            if chunks > 25 { markWideWord(group, 25, first: 7, 29, 8, 30, step: 43) }
+            if chunks > 26 { markWideWord(group, 26, first: 9, 31, 10, 32, step: 43) }
+            if chunks > 27 { markWideWord(group, 27, first: 11, 33, 12, 34, step: 43) }
+            if chunks > 28 { markWideWord(group, 28, first: 13, 35, 14, 36, step: 43) }
+            if chunks > 29 { markWideWord(group, 29, first: 15, 37, 16, 38, step: 43) }
+            if chunks > 30 { markWideWord(group, 30, first: 17, 39, 18, 40, step: 43) }
+            if chunks > 31 { markWideWord(group, 31, first: 19, 41, 20, 42, step: 43) }
+            if chunks > 32 { markWideWord(group, 32, first: 21, 0, 22, 1, step: 43) }
+            if chunks > 33 { markWideWord(group, 33, first: 23, 2, 24, 3, step: 43) }
+            if chunks > 34 { markWideWord(group, 34, first: 25, 4, 26, 5, step: 43) }
+            if chunks > 35 { markWideWord(group, 35, first: 27, 6, 28, 7, step: 43) }
+            if chunks > 36 { markWideWord(group, 36, first: 29, 8, 30, 9, step: 43) }
+            if chunks > 37 { markWideWord(group, 37, first: 31, 10, 32, 11, step: 43) }
+            if chunks > 38 { markWideWord(group, 38, first: 33, 12, 34, 13, step: 43) }
+            if chunks > 39 { markWideWord(group, 39, first: 35, 14, 36, 15, step: 43) }
+            if chunks > 40 { markWideWord(group, 40, first: 37, 16, 38, 17, step: 43) }
+            if chunks > 41 { markWideWord(group, 41, first: 39, 18, 40, 19, step: 43) }
+        case 45:
+            if chunks > 0 { markWideWord(group, 0, first: 0, 26, 7, 33, step: 45) }
+            if chunks > 1 { markWideWord(group, 1, first: 14, 40, 21, 2, step: 45) }
+            if chunks > 2 { markWideWord(group, 2, first: 28, 9, 35, 16, step: 45) }
+            if chunks > 3 { markWideWord(group, 3, first: 42, 23, 4, 30, step: 45) }
+            if chunks > 4 { markWideWord(group, 4, first: 11, 37, 18, 44, step: 45) }
+            if chunks > 5 { markWideWord(group, 5, first: 25, 6, 32, 13, step: 45) }
+            if chunks > 6 { markWideWord(group, 6, first: 39, 20, 1, 27, step: 45) }
+            if chunks > 7 { markWideWord(group, 7, first: 8, 34, 15, 41, step: 45) }
+            if chunks > 8 { markWideWord(group, 8, first: 22, 3, 29, 10, step: 45) }
+            if chunks > 9 { markWideWord(group, 9, first: 36, 17, 43, 24, step: 45) }
+            if chunks > 10 { markWideWord(group, 10, first: 5, 31, 12, 38, step: 45) }
+            if chunks > 11 { markWideWord(group, 11, first: 19, 0, 26, 7, step: 45) }
+            if chunks > 12 { markWideWord(group, 12, first: 33, 14, 40, 21, step: 45) }
+            if chunks > 13 { markWideWord(group, 13, first: 2, 28, 9, 35, step: 45) }
+            if chunks > 14 { markWideWord(group, 14, first: 16, 42, 23, 4, step: 45) }
+            if chunks > 15 { markWideWord(group, 15, first: 30, 11, 37, 18, step: 45) }
+            if chunks > 16 { markWideWord(group, 16, first: 44, 25, 6, 32, step: 45) }
+            if chunks > 17 { markWideWord(group, 17, first: 13, 39, 20, 1, step: 45) }
+            if chunks > 18 { markWideWord(group, 18, first: 27, 8, 34, 15, step: 45) }
+            if chunks > 19 { markWideWord(group, 19, first: 41, 22, 3, 29, step: 45) }
+            if chunks > 20 { markWideWord(group, 20, first: 10, 36, 17, 43, step: 45) }
+            if chunks > 21 { markWideWord(group, 21, first: 24, 5, 31, 12, step: 45) }
+            if chunks > 22 { markWideWord(group, 22, first: 38, 19, 0, 26, step: 45) }
+            if chunks > 23 { markWideWord(group, 23, first: 7, 33, 14, 40, step: 45) }
+            if chunks > 24 { markWideWord(group, 24, first: 21, 2, 28, 9, step: 45) }
+            if chunks > 25 { markWideWord(group, 25, first: 35, 16, 42, 23, step: 45) }
+            if chunks > 26 { markWideWord(group, 26, first: 4, 30, 11, 37, step: 45) }
+            if chunks > 27 { markWideWord(group, 27, first: 18, 44, 25, 6, step: 45) }
+            if chunks > 28 { markWideWord(group, 28, first: 32, 13, 39, 20, step: 45) }
+            if chunks > 29 { markWideWord(group, 29, first: 1, 27, 8, 34, step: 45) }
+            if chunks > 30 { markWideWord(group, 30, first: 15, 41, 22, 3, step: 45) }
+            if chunks > 31 { markWideWord(group, 31, first: 29, 10, 36, 17, step: 45) }
+            if chunks > 32 { markWideWord(group, 32, first: 43, 24, 5, 31, step: 45) }
+            if chunks > 33 { markWideWord(group, 33, first: 12, 38, 19, 0, step: 45) }
+            if chunks > 34 { markWideWord(group, 34, first: 26, 7, 33, 14, step: 45) }
+            if chunks > 35 { markWideWord(group, 35, first: 40, 21, 2, 28, step: 45) }
+            if chunks > 36 { markWideWord(group, 36, first: 9, 35, 16, 42, step: 45) }
+            if chunks > 37 { markWideWord(group, 37, first: 23, 4, 30, 11, step: 45) }
+            if chunks > 38 { markWideWord(group, 38, first: 37, 18, 44, 25, step: 45) }
+            if chunks > 39 { markWideWord(group, 39, first: 6, 32, 13, 39, step: 45) }
+            if chunks > 40 { markWideWord(group, 40, first: 20, 1, 27, 8, step: 45) }
+            if chunks > 41 { markWideWord(group, 41, first: 34, 15, 41, 22, step: 45) }
+            if chunks > 42 { markWideWord(group, 42, first: 3, 29, 10, 36, step: 45) }
+            if chunks > 43 { markWideWord(group, 43, first: 17, 43, 24, 5, step: 45) }
+        case 47:
+            if chunks > 0 { markWideWord(group, 0, first: 0, 30, 13, 43, step: 47) }
+            if chunks > 1 { markWideWord(group, 1, first: 26, 9, 39, 22, step: 47) }
+            if chunks > 2 { markWideWord(group, 2, first: 5, 35, 18, 1, step: 47) }
+            if chunks > 3 { markWideWord(group, 3, first: 31, 14, 44, 27, step: 47) }
+            if chunks > 4 { markWideWord(group, 4, first: 10, 40, 23, 6, step: 47) }
+            if chunks > 5 { markWideWord(group, 5, first: 36, 19, 2, 32, step: 47) }
+            if chunks > 6 { markWideWord(group, 6, first: 15, 45, 28, 11, step: 47) }
+            if chunks > 7 { markWideWord(group, 7, first: 41, 24, 7, 37, step: 47) }
+            if chunks > 8 { markWideWord(group, 8, first: 20, 3, 33, 16, step: 47) }
+            if chunks > 9 { markWideWord(group, 9, first: 46, 29, 12, 42, step: 47) }
+            if chunks > 10 { markWideWord(group, 10, first: 25, 8, 38, 21, step: 47) }
+            if chunks > 11 { markWideWord(group, 11, first: 4, 34, 17, 0, step: 47) }
+            if chunks > 12 { markWideWord(group, 12, first: 30, 13, 43, 26, step: 47) }
+            if chunks > 13 { markWideWord(group, 13, first: 9, 39, 22, 5, step: 47) }
+            if chunks > 14 { markWideWord(group, 14, first: 35, 18, 1, 31, step: 47) }
+            if chunks > 15 { markWideWord(group, 15, first: 14, 44, 27, 10, step: 47) }
+            if chunks > 16 { markWideWord(group, 16, first: 40, 23, 6, 36, step: 47) }
+            if chunks > 17 { markWideWord(group, 17, first: 19, 2, 32, 15, step: 47) }
+            if chunks > 18 { markWideWord(group, 18, first: 45, 28, 11, 41, step: 47) }
+            if chunks > 19 { markWideWord(group, 19, first: 24, 7, 37, 20, step: 47) }
+            if chunks > 20 { markWideWord(group, 20, first: 3, 33, 16, 46, step: 47) }
+            if chunks > 21 { markWideWord(group, 21, first: 29, 12, 42, 25, step: 47) }
+            if chunks > 22 { markWideWord(group, 22, first: 8, 38, 21, 4, step: 47) }
+            if chunks > 23 { markWideWord(group, 23, first: 34, 17, 0, 30, step: 47) }
+            if chunks > 24 { markWideWord(group, 24, first: 13, 43, 26, 9, step: 47) }
+            if chunks > 25 { markWideWord(group, 25, first: 39, 22, 5, 35, step: 47) }
+            if chunks > 26 { markWideWord(group, 26, first: 18, 1, 31, 14, step: 47) }
+            if chunks > 27 { markWideWord(group, 27, first: 44, 27, 10, 40, step: 47) }
+            if chunks > 28 { markWideWord(group, 28, first: 23, 6, 36, 19, step: 47) }
+            if chunks > 29 { markWideWord(group, 29, first: 2, 32, 15, 45, step: 47) }
+            if chunks > 30 { markWideWord(group, 30, first: 28, 11, 41, 24, step: 47) }
+            if chunks > 31 { markWideWord(group, 31, first: 7, 37, 20, 3, step: 47) }
+            if chunks > 32 { markWideWord(group, 32, first: 33, 16, 46, 29, step: 47) }
+            if chunks > 33 { markWideWord(group, 33, first: 12, 42, 25, 8, step: 47) }
+            if chunks > 34 { markWideWord(group, 34, first: 38, 21, 4, 34, step: 47) }
+            if chunks > 35 { markWideWord(group, 35, first: 17, 0, 30, 13, step: 47) }
+            if chunks > 36 { markWideWord(group, 36, first: 43, 26, 9, 39, step: 47) }
+            if chunks > 37 { markWideWord(group, 37, first: 22, 5, 35, 18, step: 47) }
+            if chunks > 38 { markWideWord(group, 38, first: 1, 31, 14, 44, step: 47) }
+            if chunks > 39 { markWideWord(group, 39, first: 27, 10, 40, 23, step: 47) }
+            if chunks > 40 { markWideWord(group, 40, first: 6, 36, 19, 2, step: 47) }
+            if chunks > 41 { markWideWord(group, 41, first: 32, 15, 45, 28, step: 47) }
+            if chunks > 42 { markWideWord(group, 42, first: 11, 41, 24, 7, step: 47) }
+            if chunks > 43 { markWideWord(group, 43, first: 37, 20, 3, 33, step: 47) }
+            if chunks > 44 { markWideWord(group, 44, first: 16, 46, 29, 12, step: 47) }
+            if chunks > 45 { markWideWord(group, 45, first: 42, 25, 8, 38, step: 47) }
         default:
-            preconditionFailure("Wide-dense marking requires an odd factor from 3 to 31")
+            preconditionFailure("Wide-dense marking requires an odd factor from 3 to 47")
         }
         // END GENERATED TAIL 256
     }
@@ -2570,8 +2846,368 @@ final class PrimeSieve {
                 markWideWord(group, 30, first: 8, 6, 4, 2, step: 31)
                 offset &+= sweep.stride
             }
+        case 33:
+            while offset != sweep.stop {
+                let group = bytes + offset
+                markWideWord(group, 0, first: 0, 2, 4, 6, step: 33)
+                markWideWord(group, 1, first: 8, 10, 12, 14, step: 33)
+                markWideWord(group, 2, first: 16, 18, 20, 22, step: 33)
+                markWideWord(group, 3, first: 24, 26, 28, 30, step: 33)
+                markWideWord(group, 4, first: 32, 1, 3, 5, step: 33)
+                markWideWord(group, 5, first: 7, 9, 11, 13, step: 33)
+                markWideWord(group, 6, first: 15, 17, 19, 21, step: 33)
+                markWideWord(group, 7, first: 23, 25, 27, 29, step: 33)
+                markWideWord(group, 8, first: 31, 0, 2, 4, step: 33)
+                markWideWord(group, 9, first: 6, 8, 10, 12, step: 33)
+                markWideWord(group, 10, first: 14, 16, 18, 20, step: 33)
+                markWideWord(group, 11, first: 22, 24, 26, 28, step: 33)
+                markWideWord(group, 12, first: 30, 32, 1, 3, step: 33)
+                markWideWord(group, 13, first: 5, 7, 9, 11, step: 33)
+                markWideWord(group, 14, first: 13, 15, 17, 19, step: 33)
+                markWideWord(group, 15, first: 21, 23, 25, 27, step: 33)
+                markWideWord(group, 16, first: 29, 31, 0, 2, step: 33)
+                markWideWord(group, 17, first: 4, 6, 8, 10, step: 33)
+                markWideWord(group, 18, first: 12, 14, 16, 18, step: 33)
+                markWideWord(group, 19, first: 20, 22, 24, 26, step: 33)
+                markWideWord(group, 20, first: 28, 30, 32, 1, step: 33)
+                markWideWord(group, 21, first: 3, 5, 7, 9, step: 33)
+                markWideWord(group, 22, first: 11, 13, 15, 17, step: 33)
+                markWideWord(group, 23, first: 19, 21, 23, 25, step: 33)
+                markWideWord(group, 24, first: 27, 29, 31, 0, step: 33)
+                markWideWord(group, 25, first: 2, 4, 6, 8, step: 33)
+                markWideWord(group, 26, first: 10, 12, 14, 16, step: 33)
+                markWideWord(group, 27, first: 18, 20, 22, 24, step: 33)
+                markWideWord(group, 28, first: 26, 28, 30, 32, step: 33)
+                markWideWord(group, 29, first: 1, 3, 5, 7, step: 33)
+                markWideWord(group, 30, first: 9, 11, 13, 15, step: 33)
+                markWideWord(group, 31, first: 17, 19, 21, 23, step: 33)
+                markWideWord(group, 32, first: 25, 27, 29, 31, step: 33)
+                offset &+= sweep.stride
+            }
+        case 35:
+            while offset != sweep.stop {
+                let group = bytes + offset
+                markWideWord(group, 0, first: 0, 6, 12, 18, step: 35)
+                markWideWord(group, 1, first: 24, 30, 1, 7, step: 35)
+                markWideWord(group, 2, first: 13, 19, 25, 31, step: 35)
+                markWideWord(group, 3, first: 2, 8, 14, 20, step: 35)
+                markWideWord(group, 4, first: 26, 32, 3, 9, step: 35)
+                markWideWord(group, 5, first: 15, 21, 27, 33, step: 35)
+                markWideWord(group, 6, first: 4, 10, 16, 22, step: 35)
+                markWideWord(group, 7, first: 28, 34, 5, 11, step: 35)
+                markWideWord(group, 8, first: 17, 23, 29, 0, step: 35)
+                markWideWord(group, 9, first: 6, 12, 18, 24, step: 35)
+                markWideWord(group, 10, first: 30, 1, 7, 13, step: 35)
+                markWideWord(group, 11, first: 19, 25, 31, 2, step: 35)
+                markWideWord(group, 12, first: 8, 14, 20, 26, step: 35)
+                markWideWord(group, 13, first: 32, 3, 9, 15, step: 35)
+                markWideWord(group, 14, first: 21, 27, 33, 4, step: 35)
+                markWideWord(group, 15, first: 10, 16, 22, 28, step: 35)
+                markWideWord(group, 16, first: 34, 5, 11, 17, step: 35)
+                markWideWord(group, 17, first: 23, 29, 0, 6, step: 35)
+                markWideWord(group, 18, first: 12, 18, 24, 30, step: 35)
+                markWideWord(group, 19, first: 1, 7, 13, 19, step: 35)
+                markWideWord(group, 20, first: 25, 31, 2, 8, step: 35)
+                markWideWord(group, 21, first: 14, 20, 26, 32, step: 35)
+                markWideWord(group, 22, first: 3, 9, 15, 21, step: 35)
+                markWideWord(group, 23, first: 27, 33, 4, 10, step: 35)
+                markWideWord(group, 24, first: 16, 22, 28, 34, step: 35)
+                markWideWord(group, 25, first: 5, 11, 17, 23, step: 35)
+                markWideWord(group, 26, first: 29, 0, 6, 12, step: 35)
+                markWideWord(group, 27, first: 18, 24, 30, 1, step: 35)
+                markWideWord(group, 28, first: 7, 13, 19, 25, step: 35)
+                markWideWord(group, 29, first: 31, 2, 8, 14, step: 35)
+                markWideWord(group, 30, first: 20, 26, 32, 3, step: 35)
+                markWideWord(group, 31, first: 9, 15, 21, 27, step: 35)
+                markWideWord(group, 32, first: 33, 4, 10, 16, step: 35)
+                markWideWord(group, 33, first: 22, 28, 34, 5, step: 35)
+                markWideWord(group, 34, first: 11, 17, 23, 29, step: 35)
+                offset &+= sweep.stride
+            }
+        case 37:
+            while offset != sweep.stop {
+                let group = bytes + offset
+                markWideWord(group, 0, first: 0, 10, 20, 30, step: 37)
+                markWideWord(group, 1, first: 3, 13, 23, 33, step: 37)
+                markWideWord(group, 2, first: 6, 16, 26, 36, step: 37)
+                markWideWord(group, 3, first: 9, 19, 29, 2, step: 37)
+                markWideWord(group, 4, first: 12, 22, 32, 5, step: 37)
+                markWideWord(group, 5, first: 15, 25, 35, 8, step: 37)
+                markWideWord(group, 6, first: 18, 28, 1, 11, step: 37)
+                markWideWord(group, 7, first: 21, 31, 4, 14, step: 37)
+                markWideWord(group, 8, first: 24, 34, 7, 17, step: 37)
+                markWideWord(group, 9, first: 27, 0, 10, 20, step: 37)
+                markWideWord(group, 10, first: 30, 3, 13, 23, step: 37)
+                markWideWord(group, 11, first: 33, 6, 16, 26, step: 37)
+                markWideWord(group, 12, first: 36, 9, 19, 29, step: 37)
+                markWideWord(group, 13, first: 2, 12, 22, 32, step: 37)
+                markWideWord(group, 14, first: 5, 15, 25, 35, step: 37)
+                markWideWord(group, 15, first: 8, 18, 28, 1, step: 37)
+                markWideWord(group, 16, first: 11, 21, 31, 4, step: 37)
+                markWideWord(group, 17, first: 14, 24, 34, 7, step: 37)
+                markWideWord(group, 18, first: 17, 27, 0, 10, step: 37)
+                markWideWord(group, 19, first: 20, 30, 3, 13, step: 37)
+                markWideWord(group, 20, first: 23, 33, 6, 16, step: 37)
+                markWideWord(group, 21, first: 26, 36, 9, 19, step: 37)
+                markWideWord(group, 22, first: 29, 2, 12, 22, step: 37)
+                markWideWord(group, 23, first: 32, 5, 15, 25, step: 37)
+                markWideWord(group, 24, first: 35, 8, 18, 28, step: 37)
+                markWideWord(group, 25, first: 1, 11, 21, 31, step: 37)
+                markWideWord(group, 26, first: 4, 14, 24, 34, step: 37)
+                markWideWord(group, 27, first: 7, 17, 27, 0, step: 37)
+                markWideWord(group, 28, first: 10, 20, 30, 3, step: 37)
+                markWideWord(group, 29, first: 13, 23, 33, 6, step: 37)
+                markWideWord(group, 30, first: 16, 26, 36, 9, step: 37)
+                markWideWord(group, 31, first: 19, 29, 2, 12, step: 37)
+                markWideWord(group, 32, first: 22, 32, 5, 15, step: 37)
+                markWideWord(group, 33, first: 25, 35, 8, 18, step: 37)
+                markWideWord(group, 34, first: 28, 1, 11, 21, step: 37)
+                markWideWord(group, 35, first: 31, 4, 14, 24, step: 37)
+                markWideWord(group, 36, first: 34, 7, 17, 27, step: 37)
+                offset &+= sweep.stride
+            }
+        case 39:
+            while offset != sweep.stop {
+                let group = bytes + offset
+                markWideWord(group, 0, first: 0, 14, 28, 3, step: 39)
+                markWideWord(group, 1, first: 17, 31, 6, 20, step: 39)
+                markWideWord(group, 2, first: 34, 9, 23, 37, step: 39)
+                markWideWord(group, 3, first: 12, 26, 1, 15, step: 39)
+                markWideWord(group, 4, first: 29, 4, 18, 32, step: 39)
+                markWideWord(group, 5, first: 7, 21, 35, 10, step: 39)
+                markWideWord(group, 6, first: 24, 38, 13, 27, step: 39)
+                markWideWord(group, 7, first: 2, 16, 30, 5, step: 39)
+                markWideWord(group, 8, first: 19, 33, 8, 22, step: 39)
+                markWideWord(group, 9, first: 36, 11, 25, 0, step: 39)
+                markWideWord(group, 10, first: 14, 28, 3, 17, step: 39)
+                markWideWord(group, 11, first: 31, 6, 20, 34, step: 39)
+                markWideWord(group, 12, first: 9, 23, 37, 12, step: 39)
+                markWideWord(group, 13, first: 26, 1, 15, 29, step: 39)
+                markWideWord(group, 14, first: 4, 18, 32, 7, step: 39)
+                markWideWord(group, 15, first: 21, 35, 10, 24, step: 39)
+                markWideWord(group, 16, first: 38, 13, 27, 2, step: 39)
+                markWideWord(group, 17, first: 16, 30, 5, 19, step: 39)
+                markWideWord(group, 18, first: 33, 8, 22, 36, step: 39)
+                markWideWord(group, 19, first: 11, 25, 0, 14, step: 39)
+                markWideWord(group, 20, first: 28, 3, 17, 31, step: 39)
+                markWideWord(group, 21, first: 6, 20, 34, 9, step: 39)
+                markWideWord(group, 22, first: 23, 37, 12, 26, step: 39)
+                markWideWord(group, 23, first: 1, 15, 29, 4, step: 39)
+                markWideWord(group, 24, first: 18, 32, 7, 21, step: 39)
+                markWideWord(group, 25, first: 35, 10, 24, 38, step: 39)
+                markWideWord(group, 26, first: 13, 27, 2, 16, step: 39)
+                markWideWord(group, 27, first: 30, 5, 19, 33, step: 39)
+                markWideWord(group, 28, first: 8, 22, 36, 11, step: 39)
+                markWideWord(group, 29, first: 25, 0, 14, 28, step: 39)
+                markWideWord(group, 30, first: 3, 17, 31, 6, step: 39)
+                markWideWord(group, 31, first: 20, 34, 9, 23, step: 39)
+                markWideWord(group, 32, first: 37, 12, 26, 1, step: 39)
+                markWideWord(group, 33, first: 15, 29, 4, 18, step: 39)
+                markWideWord(group, 34, first: 32, 7, 21, 35, step: 39)
+                markWideWord(group, 35, first: 10, 24, 38, 13, step: 39)
+                markWideWord(group, 36, first: 27, 2, 16, 30, step: 39)
+                markWideWord(group, 37, first: 5, 19, 33, 8, step: 39)
+                markWideWord(group, 38, first: 22, 36, 11, 25, step: 39)
+                offset &+= sweep.stride
+            }
+        case 41:
+            while offset != sweep.stop {
+                let group = bytes + offset
+                markWideWord(group, 0, first: 0, 18, 36, 13, step: 41)
+                markWideWord(group, 1, first: 31, 8, 26, 3, step: 41)
+                markWideWord(group, 2, first: 21, 39, 16, 34, step: 41)
+                markWideWord(group, 3, first: 11, 29, 6, 24, step: 41)
+                markWideWord(group, 4, first: 1, 19, 37, 14, step: 41)
+                markWideWord(group, 5, first: 32, 9, 27, 4, step: 41)
+                markWideWord(group, 6, first: 22, 40, 17, 35, step: 41)
+                markWideWord(group, 7, first: 12, 30, 7, 25, step: 41)
+                markWideWord(group, 8, first: 2, 20, 38, 15, step: 41)
+                markWideWord(group, 9, first: 33, 10, 28, 5, step: 41)
+                markWideWord(group, 10, first: 23, 0, 18, 36, step: 41)
+                markWideWord(group, 11, first: 13, 31, 8, 26, step: 41)
+                markWideWord(group, 12, first: 3, 21, 39, 16, step: 41)
+                markWideWord(group, 13, first: 34, 11, 29, 6, step: 41)
+                markWideWord(group, 14, first: 24, 1, 19, 37, step: 41)
+                markWideWord(group, 15, first: 14, 32, 9, 27, step: 41)
+                markWideWord(group, 16, first: 4, 22, 40, 17, step: 41)
+                markWideWord(group, 17, first: 35, 12, 30, 7, step: 41)
+                markWideWord(group, 18, first: 25, 2, 20, 38, step: 41)
+                markWideWord(group, 19, first: 15, 33, 10, 28, step: 41)
+                markWideWord(group, 20, first: 5, 23, 0, 18, step: 41)
+                markWideWord(group, 21, first: 36, 13, 31, 8, step: 41)
+                markWideWord(group, 22, first: 26, 3, 21, 39, step: 41)
+                markWideWord(group, 23, first: 16, 34, 11, 29, step: 41)
+                markWideWord(group, 24, first: 6, 24, 1, 19, step: 41)
+                markWideWord(group, 25, first: 37, 14, 32, 9, step: 41)
+                markWideWord(group, 26, first: 27, 4, 22, 40, step: 41)
+                markWideWord(group, 27, first: 17, 35, 12, 30, step: 41)
+                markWideWord(group, 28, first: 7, 25, 2, 20, step: 41)
+                markWideWord(group, 29, first: 38, 15, 33, 10, step: 41)
+                markWideWord(group, 30, first: 28, 5, 23, 0, step: 41)
+                markWideWord(group, 31, first: 18, 36, 13, 31, step: 41)
+                markWideWord(group, 32, first: 8, 26, 3, 21, step: 41)
+                markWideWord(group, 33, first: 39, 16, 34, 11, step: 41)
+                markWideWord(group, 34, first: 29, 6, 24, 1, step: 41)
+                markWideWord(group, 35, first: 19, 37, 14, 32, step: 41)
+                markWideWord(group, 36, first: 9, 27, 4, 22, step: 41)
+                markWideWord(group, 37, first: 40, 17, 35, 12, step: 41)
+                markWideWord(group, 38, first: 30, 7, 25, 2, step: 41)
+                markWideWord(group, 39, first: 20, 38, 15, 33, step: 41)
+                markWideWord(group, 40, first: 10, 28, 5, 23, step: 41)
+                offset &+= sweep.stride
+            }
+        case 43:
+            while offset != sweep.stop {
+                let group = bytes + offset
+                markWideWord(group, 0, first: 0, 22, 1, 23, step: 43)
+                markWideWord(group, 1, first: 2, 24, 3, 25, step: 43)
+                markWideWord(group, 2, first: 4, 26, 5, 27, step: 43)
+                markWideWord(group, 3, first: 6, 28, 7, 29, step: 43)
+                markWideWord(group, 4, first: 8, 30, 9, 31, step: 43)
+                markWideWord(group, 5, first: 10, 32, 11, 33, step: 43)
+                markWideWord(group, 6, first: 12, 34, 13, 35, step: 43)
+                markWideWord(group, 7, first: 14, 36, 15, 37, step: 43)
+                markWideWord(group, 8, first: 16, 38, 17, 39, step: 43)
+                markWideWord(group, 9, first: 18, 40, 19, 41, step: 43)
+                markWideWord(group, 10, first: 20, 42, 21, 0, step: 43)
+                markWideWord(group, 11, first: 22, 1, 23, 2, step: 43)
+                markWideWord(group, 12, first: 24, 3, 25, 4, step: 43)
+                markWideWord(group, 13, first: 26, 5, 27, 6, step: 43)
+                markWideWord(group, 14, first: 28, 7, 29, 8, step: 43)
+                markWideWord(group, 15, first: 30, 9, 31, 10, step: 43)
+                markWideWord(group, 16, first: 32, 11, 33, 12, step: 43)
+                markWideWord(group, 17, first: 34, 13, 35, 14, step: 43)
+                markWideWord(group, 18, first: 36, 15, 37, 16, step: 43)
+                markWideWord(group, 19, first: 38, 17, 39, 18, step: 43)
+                markWideWord(group, 20, first: 40, 19, 41, 20, step: 43)
+                markWideWord(group, 21, first: 42, 21, 0, 22, step: 43)
+                markWideWord(group, 22, first: 1, 23, 2, 24, step: 43)
+                markWideWord(group, 23, first: 3, 25, 4, 26, step: 43)
+                markWideWord(group, 24, first: 5, 27, 6, 28, step: 43)
+                markWideWord(group, 25, first: 7, 29, 8, 30, step: 43)
+                markWideWord(group, 26, first: 9, 31, 10, 32, step: 43)
+                markWideWord(group, 27, first: 11, 33, 12, 34, step: 43)
+                markWideWord(group, 28, first: 13, 35, 14, 36, step: 43)
+                markWideWord(group, 29, first: 15, 37, 16, 38, step: 43)
+                markWideWord(group, 30, first: 17, 39, 18, 40, step: 43)
+                markWideWord(group, 31, first: 19, 41, 20, 42, step: 43)
+                markWideWord(group, 32, first: 21, 0, 22, 1, step: 43)
+                markWideWord(group, 33, first: 23, 2, 24, 3, step: 43)
+                markWideWord(group, 34, first: 25, 4, 26, 5, step: 43)
+                markWideWord(group, 35, first: 27, 6, 28, 7, step: 43)
+                markWideWord(group, 36, first: 29, 8, 30, 9, step: 43)
+                markWideWord(group, 37, first: 31, 10, 32, 11, step: 43)
+                markWideWord(group, 38, first: 33, 12, 34, 13, step: 43)
+                markWideWord(group, 39, first: 35, 14, 36, 15, step: 43)
+                markWideWord(group, 40, first: 37, 16, 38, 17, step: 43)
+                markWideWord(group, 41, first: 39, 18, 40, 19, step: 43)
+                markWideWord(group, 42, first: 41, 20, 42, 21, step: 43)
+                offset &+= sweep.stride
+            }
+        case 45:
+            while offset != sweep.stop {
+                let group = bytes + offset
+                markWideWord(group, 0, first: 0, 26, 7, 33, step: 45)
+                markWideWord(group, 1, first: 14, 40, 21, 2, step: 45)
+                markWideWord(group, 2, first: 28, 9, 35, 16, step: 45)
+                markWideWord(group, 3, first: 42, 23, 4, 30, step: 45)
+                markWideWord(group, 4, first: 11, 37, 18, 44, step: 45)
+                markWideWord(group, 5, first: 25, 6, 32, 13, step: 45)
+                markWideWord(group, 6, first: 39, 20, 1, 27, step: 45)
+                markWideWord(group, 7, first: 8, 34, 15, 41, step: 45)
+                markWideWord(group, 8, first: 22, 3, 29, 10, step: 45)
+                markWideWord(group, 9, first: 36, 17, 43, 24, step: 45)
+                markWideWord(group, 10, first: 5, 31, 12, 38, step: 45)
+                markWideWord(group, 11, first: 19, 0, 26, 7, step: 45)
+                markWideWord(group, 12, first: 33, 14, 40, 21, step: 45)
+                markWideWord(group, 13, first: 2, 28, 9, 35, step: 45)
+                markWideWord(group, 14, first: 16, 42, 23, 4, step: 45)
+                markWideWord(group, 15, first: 30, 11, 37, 18, step: 45)
+                markWideWord(group, 16, first: 44, 25, 6, 32, step: 45)
+                markWideWord(group, 17, first: 13, 39, 20, 1, step: 45)
+                markWideWord(group, 18, first: 27, 8, 34, 15, step: 45)
+                markWideWord(group, 19, first: 41, 22, 3, 29, step: 45)
+                markWideWord(group, 20, first: 10, 36, 17, 43, step: 45)
+                markWideWord(group, 21, first: 24, 5, 31, 12, step: 45)
+                markWideWord(group, 22, first: 38, 19, 0, 26, step: 45)
+                markWideWord(group, 23, first: 7, 33, 14, 40, step: 45)
+                markWideWord(group, 24, first: 21, 2, 28, 9, step: 45)
+                markWideWord(group, 25, first: 35, 16, 42, 23, step: 45)
+                markWideWord(group, 26, first: 4, 30, 11, 37, step: 45)
+                markWideWord(group, 27, first: 18, 44, 25, 6, step: 45)
+                markWideWord(group, 28, first: 32, 13, 39, 20, step: 45)
+                markWideWord(group, 29, first: 1, 27, 8, 34, step: 45)
+                markWideWord(group, 30, first: 15, 41, 22, 3, step: 45)
+                markWideWord(group, 31, first: 29, 10, 36, 17, step: 45)
+                markWideWord(group, 32, first: 43, 24, 5, 31, step: 45)
+                markWideWord(group, 33, first: 12, 38, 19, 0, step: 45)
+                markWideWord(group, 34, first: 26, 7, 33, 14, step: 45)
+                markWideWord(group, 35, first: 40, 21, 2, 28, step: 45)
+                markWideWord(group, 36, first: 9, 35, 16, 42, step: 45)
+                markWideWord(group, 37, first: 23, 4, 30, 11, step: 45)
+                markWideWord(group, 38, first: 37, 18, 44, 25, step: 45)
+                markWideWord(group, 39, first: 6, 32, 13, 39, step: 45)
+                markWideWord(group, 40, first: 20, 1, 27, 8, step: 45)
+                markWideWord(group, 41, first: 34, 15, 41, 22, step: 45)
+                markWideWord(group, 42, first: 3, 29, 10, 36, step: 45)
+                markWideWord(group, 43, first: 17, 43, 24, 5, step: 45)
+                markWideWord(group, 44, first: 31, 12, 38, 19, step: 45)
+                offset &+= sweep.stride
+            }
+        case 47:
+            while offset != sweep.stop {
+                let group = bytes + offset
+                markWideWord(group, 0, first: 0, 30, 13, 43, step: 47)
+                markWideWord(group, 1, first: 26, 9, 39, 22, step: 47)
+                markWideWord(group, 2, first: 5, 35, 18, 1, step: 47)
+                markWideWord(group, 3, first: 31, 14, 44, 27, step: 47)
+                markWideWord(group, 4, first: 10, 40, 23, 6, step: 47)
+                markWideWord(group, 5, first: 36, 19, 2, 32, step: 47)
+                markWideWord(group, 6, first: 15, 45, 28, 11, step: 47)
+                markWideWord(group, 7, first: 41, 24, 7, 37, step: 47)
+                markWideWord(group, 8, first: 20, 3, 33, 16, step: 47)
+                markWideWord(group, 9, first: 46, 29, 12, 42, step: 47)
+                markWideWord(group, 10, first: 25, 8, 38, 21, step: 47)
+                markWideWord(group, 11, first: 4, 34, 17, 0, step: 47)
+                markWideWord(group, 12, first: 30, 13, 43, 26, step: 47)
+                markWideWord(group, 13, first: 9, 39, 22, 5, step: 47)
+                markWideWord(group, 14, first: 35, 18, 1, 31, step: 47)
+                markWideWord(group, 15, first: 14, 44, 27, 10, step: 47)
+                markWideWord(group, 16, first: 40, 23, 6, 36, step: 47)
+                markWideWord(group, 17, first: 19, 2, 32, 15, step: 47)
+                markWideWord(group, 18, first: 45, 28, 11, 41, step: 47)
+                markWideWord(group, 19, first: 24, 7, 37, 20, step: 47)
+                markWideWord(group, 20, first: 3, 33, 16, 46, step: 47)
+                markWideWord(group, 21, first: 29, 12, 42, 25, step: 47)
+                markWideWord(group, 22, first: 8, 38, 21, 4, step: 47)
+                markWideWord(group, 23, first: 34, 17, 0, 30, step: 47)
+                markWideWord(group, 24, first: 13, 43, 26, 9, step: 47)
+                markWideWord(group, 25, first: 39, 22, 5, 35, step: 47)
+                markWideWord(group, 26, first: 18, 1, 31, 14, step: 47)
+                markWideWord(group, 27, first: 44, 27, 10, 40, step: 47)
+                markWideWord(group, 28, first: 23, 6, 36, 19, step: 47)
+                markWideWord(group, 29, first: 2, 32, 15, 45, step: 47)
+                markWideWord(group, 30, first: 28, 11, 41, 24, step: 47)
+                markWideWord(group, 31, first: 7, 37, 20, 3, step: 47)
+                markWideWord(group, 32, first: 33, 16, 46, 29, step: 47)
+                markWideWord(group, 33, first: 12, 42, 25, 8, step: 47)
+                markWideWord(group, 34, first: 38, 21, 4, 34, step: 47)
+                markWideWord(group, 35, first: 17, 0, 30, 13, step: 47)
+                markWideWord(group, 36, first: 43, 26, 9, 39, step: 47)
+                markWideWord(group, 37, first: 22, 5, 35, 18, step: 47)
+                markWideWord(group, 38, first: 1, 31, 14, 44, step: 47)
+                markWideWord(group, 39, first: 27, 10, 40, 23, step: 47)
+                markWideWord(group, 40, first: 6, 36, 19, 2, step: 47)
+                markWideWord(group, 41, first: 32, 15, 45, 28, step: 47)
+                markWideWord(group, 42, first: 11, 41, 24, 7, step: 47)
+                markWideWord(group, 43, first: 37, 20, 3, 33, step: 47)
+                markWideWord(group, 44, first: 16, 46, 29, 12, step: 47)
+                markWideWord(group, 45, first: 42, 25, 8, 38, step: 47)
+                markWideWord(group, 46, first: 21, 4, 34, 17, step: 47)
+                offset &+= sweep.stride
+            }
         default:
-            preconditionFailure("Wide-dense marking requires an odd factor from 3 to 31")
+            preconditionFailure("Wide-dense marking requires an odd factor from 3 to 47")
         }
         // END GENERATED DENSE 256
     }
@@ -2584,366 +3220,6 @@ final class PrimeSieve {
         var offset = sweep.start
         // BEGIN GENERATED DENSE 64
         switch p {
-        case 33:
-            while offset != sweep.stop {
-                let group = bytes + offset
-                markWord(group, 0, first: 0, step: 33)
-                markWord(group, 1, first: 2, step: 33)
-                markWord(group, 2, first: 4, step: 33)
-                markWord(group, 3, first: 6, step: 33)
-                markWord(group, 4, first: 8, step: 33)
-                markWord(group, 5, first: 10, step: 33)
-                markWord(group, 6, first: 12, step: 33)
-                markWord(group, 7, first: 14, step: 33)
-                markWord(group, 8, first: 16, step: 33)
-                markWord(group, 9, first: 18, step: 33)
-                markWord(group, 10, first: 20, step: 33)
-                markWord(group, 11, first: 22, step: 33)
-                markWord(group, 12, first: 24, step: 33)
-                markWord(group, 13, first: 26, step: 33)
-                markWord(group, 14, first: 28, step: 33)
-                markWord(group, 15, first: 30, step: 33)
-                markWord(group, 16, first: 32, step: 33)
-                markWord(group, 17, first: 1, step: 33)
-                markWord(group, 18, first: 3, step: 33)
-                markWord(group, 19, first: 5, step: 33)
-                markWord(group, 20, first: 7, step: 33)
-                markWord(group, 21, first: 9, step: 33)
-                markWord(group, 22, first: 11, step: 33)
-                markWord(group, 23, first: 13, step: 33)
-                markWord(group, 24, first: 15, step: 33)
-                markWord(group, 25, first: 17, step: 33)
-                markWord(group, 26, first: 19, step: 33)
-                markWord(group, 27, first: 21, step: 33)
-                markWord(group, 28, first: 23, step: 33)
-                markWord(group, 29, first: 25, step: 33)
-                markWord(group, 30, first: 27, step: 33)
-                markWord(group, 31, first: 29, step: 33)
-                markWord(group, 32, first: 31, step: 33)
-                offset &+= sweep.stride
-            }
-        case 35:
-            while offset != sweep.stop {
-                let group = bytes + offset
-                markWord(group, 0, first: 0, step: 35)
-                markWord(group, 1, first: 6, step: 35)
-                markWord(group, 2, first: 12, step: 35)
-                markWord(group, 3, first: 18, step: 35)
-                markWord(group, 4, first: 24, step: 35)
-                markWord(group, 5, first: 30, step: 35)
-                markWord(group, 6, first: 1, step: 35)
-                markWord(group, 7, first: 7, step: 35)
-                markWord(group, 8, first: 13, step: 35)
-                markWord(group, 9, first: 19, step: 35)
-                markWord(group, 10, first: 25, step: 35)
-                markWord(group, 11, first: 31, step: 35)
-                markWord(group, 12, first: 2, step: 35)
-                markWord(group, 13, first: 8, step: 35)
-                markWord(group, 14, first: 14, step: 35)
-                markWord(group, 15, first: 20, step: 35)
-                markWord(group, 16, first: 26, step: 35)
-                markWord(group, 17, first: 32, step: 35)
-                markWord(group, 18, first: 3, step: 35)
-                markWord(group, 19, first: 9, step: 35)
-                markWord(group, 20, first: 15, step: 35)
-                markWord(group, 21, first: 21, step: 35)
-                markWord(group, 22, first: 27, step: 35)
-                markWord(group, 23, first: 33, step: 35)
-                markWord(group, 24, first: 4, step: 35)
-                markWord(group, 25, first: 10, step: 35)
-                markWord(group, 26, first: 16, step: 35)
-                markWord(group, 27, first: 22, step: 35)
-                markWord(group, 28, first: 28, step: 35)
-                markWord(group, 29, first: 34, step: 35)
-                markWord(group, 30, first: 5, step: 35)
-                markWord(group, 31, first: 11, step: 35)
-                markWord(group, 32, first: 17, step: 35)
-                markWord(group, 33, first: 23, step: 35)
-                markWord(group, 34, first: 29, step: 35)
-                offset &+= sweep.stride
-            }
-        case 37:
-            while offset != sweep.stop {
-                let group = bytes + offset
-                markWord(group, 0, first: 0, step: 37)
-                markWord(group, 1, first: 10, step: 37)
-                markWord(group, 2, first: 20, step: 37)
-                markWord(group, 3, first: 30, step: 37)
-                markWord(group, 4, first: 3, step: 37)
-                markWord(group, 5, first: 13, step: 37)
-                markWord(group, 6, first: 23, step: 37)
-                markWord(group, 7, first: 33, step: 37)
-                markWord(group, 8, first: 6, step: 37)
-                markWord(group, 9, first: 16, step: 37)
-                markWord(group, 10, first: 26, step: 37)
-                markWord(group, 11, first: 36, step: 37)
-                markWord(group, 12, first: 9, step: 37)
-                markWord(group, 13, first: 19, step: 37)
-                markWord(group, 14, first: 29, step: 37)
-                markWord(group, 15, first: 2, step: 37)
-                markWord(group, 16, first: 12, step: 37)
-                markWord(group, 17, first: 22, step: 37)
-                markWord(group, 18, first: 32, step: 37)
-                markWord(group, 19, first: 5, step: 37)
-                markWord(group, 20, first: 15, step: 37)
-                markWord(group, 21, first: 25, step: 37)
-                markWord(group, 22, first: 35, step: 37)
-                markWord(group, 23, first: 8, step: 37)
-                markWord(group, 24, first: 18, step: 37)
-                markWord(group, 25, first: 28, step: 37)
-                markWord(group, 26, first: 1, step: 37)
-                markWord(group, 27, first: 11, step: 37)
-                markWord(group, 28, first: 21, step: 37)
-                markWord(group, 29, first: 31, step: 37)
-                markWord(group, 30, first: 4, step: 37)
-                markWord(group, 31, first: 14, step: 37)
-                markWord(group, 32, first: 24, step: 37)
-                markWord(group, 33, first: 34, step: 37)
-                markWord(group, 34, first: 7, step: 37)
-                markWord(group, 35, first: 17, step: 37)
-                markWord(group, 36, first: 27, step: 37)
-                offset &+= sweep.stride
-            }
-        case 39:
-            while offset != sweep.stop {
-                let group = bytes + offset
-                markWord(group, 0, first: 0, step: 39)
-                markWord(group, 1, first: 14, step: 39)
-                markWord(group, 2, first: 28, step: 39)
-                markWord(group, 3, first: 3, step: 39)
-                markWord(group, 4, first: 17, step: 39)
-                markWord(group, 5, first: 31, step: 39)
-                markWord(group, 6, first: 6, step: 39)
-                markWord(group, 7, first: 20, step: 39)
-                markWord(group, 8, first: 34, step: 39)
-                markWord(group, 9, first: 9, step: 39)
-                markWord(group, 10, first: 23, step: 39)
-                markWord(group, 11, first: 37, step: 39)
-                markWord(group, 12, first: 12, step: 39)
-                markWord(group, 13, first: 26, step: 39)
-                markWord(group, 14, first: 1, step: 39)
-                markWord(group, 15, first: 15, step: 39)
-                markWord(group, 16, first: 29, step: 39)
-                markWord(group, 17, first: 4, step: 39)
-                markWord(group, 18, first: 18, step: 39)
-                markWord(group, 19, first: 32, step: 39)
-                markWord(group, 20, first: 7, step: 39)
-                markWord(group, 21, first: 21, step: 39)
-                markWord(group, 22, first: 35, step: 39)
-                markWord(group, 23, first: 10, step: 39)
-                markWord(group, 24, first: 24, step: 39)
-                markWord(group, 25, first: 38, step: 39)
-                markWord(group, 26, first: 13, step: 39)
-                markWord(group, 27, first: 27, step: 39)
-                markWord(group, 28, first: 2, step: 39)
-                markWord(group, 29, first: 16, step: 39)
-                markWord(group, 30, first: 30, step: 39)
-                markWord(group, 31, first: 5, step: 39)
-                markWord(group, 32, first: 19, step: 39)
-                markWord(group, 33, first: 33, step: 39)
-                markWord(group, 34, first: 8, step: 39)
-                markWord(group, 35, first: 22, step: 39)
-                markWord(group, 36, first: 36, step: 39)
-                markWord(group, 37, first: 11, step: 39)
-                markWord(group, 38, first: 25, step: 39)
-                offset &+= sweep.stride
-            }
-        case 41:
-            while offset != sweep.stop {
-                let group = bytes + offset
-                markWord(group, 0, first: 0, step: 41)
-                markWord(group, 1, first: 18, step: 41)
-                markWord(group, 2, first: 36, step: 41)
-                markWord(group, 3, first: 13, step: 41)
-                markWord(group, 4, first: 31, step: 41)
-                markWord(group, 5, first: 8, step: 41)
-                markWord(group, 6, first: 26, step: 41)
-                markWord(group, 7, first: 3, step: 41)
-                markWord(group, 8, first: 21, step: 41)
-                markWord(group, 9, first: 39, step: 41)
-                markWord(group, 10, first: 16, step: 41)
-                markWord(group, 11, first: 34, step: 41)
-                markWord(group, 12, first: 11, step: 41)
-                markWord(group, 13, first: 29, step: 41)
-                markWord(group, 14, first: 6, step: 41)
-                markWord(group, 15, first: 24, step: 41)
-                markWord(group, 16, first: 1, step: 41)
-                markWord(group, 17, first: 19, step: 41)
-                markWord(group, 18, first: 37, step: 41)
-                markWord(group, 19, first: 14, step: 41)
-                markWord(group, 20, first: 32, step: 41)
-                markWord(group, 21, first: 9, step: 41)
-                markWord(group, 22, first: 27, step: 41)
-                markWord(group, 23, first: 4, step: 41)
-                markWord(group, 24, first: 22, step: 41)
-                markWord(group, 25, first: 40, step: 41)
-                markWord(group, 26, first: 17, step: 41)
-                markWord(group, 27, first: 35, step: 41)
-                markWord(group, 28, first: 12, step: 41)
-                markWord(group, 29, first: 30, step: 41)
-                markWord(group, 30, first: 7, step: 41)
-                markWord(group, 31, first: 25, step: 41)
-                markWord(group, 32, first: 2, step: 41)
-                markWord(group, 33, first: 20, step: 41)
-                markWord(group, 34, first: 38, step: 41)
-                markWord(group, 35, first: 15, step: 41)
-                markWord(group, 36, first: 33, step: 41)
-                markWord(group, 37, first: 10, step: 41)
-                markWord(group, 38, first: 28, step: 41)
-                markWord(group, 39, first: 5, step: 41)
-                markWord(group, 40, first: 23, step: 41)
-                offset &+= sweep.stride
-            }
-        case 43:
-            while offset != sweep.stop {
-                let group = bytes + offset
-                markWord(group, 0, first: 0, step: 43)
-                markWord(group, 1, first: 22, step: 43)
-                markWord(group, 2, first: 1, step: 43)
-                markWord(group, 3, first: 23, step: 43)
-                markWord(group, 4, first: 2, step: 43)
-                markWord(group, 5, first: 24, step: 43)
-                markWord(group, 6, first: 3, step: 43)
-                markWord(group, 7, first: 25, step: 43)
-                markWord(group, 8, first: 4, step: 43)
-                markWord(group, 9, first: 26, step: 43)
-                markWord(group, 10, first: 5, step: 43)
-                markWord(group, 11, first: 27, step: 43)
-                markWord(group, 12, first: 6, step: 43)
-                markWord(group, 13, first: 28, step: 43)
-                markWord(group, 14, first: 7, step: 43)
-                markWord(group, 15, first: 29, step: 43)
-                markWord(group, 16, first: 8, step: 43)
-                markWord(group, 17, first: 30, step: 43)
-                markWord(group, 18, first: 9, step: 43)
-                markWord(group, 19, first: 31, step: 43)
-                markWord(group, 20, first: 10, step: 43)
-                markWord(group, 21, first: 32, step: 43)
-                markWord(group, 22, first: 11, step: 43)
-                markWord(group, 23, first: 33, step: 43)
-                markWord(group, 24, first: 12, step: 43)
-                markWord(group, 25, first: 34, step: 43)
-                markWord(group, 26, first: 13, step: 43)
-                markWord(group, 27, first: 35, step: 43)
-                markWord(group, 28, first: 14, step: 43)
-                markWord(group, 29, first: 36, step: 43)
-                markWord(group, 30, first: 15, step: 43)
-                markWord(group, 31, first: 37, step: 43)
-                markWord(group, 32, first: 16, step: 43)
-                markWord(group, 33, first: 38, step: 43)
-                markWord(group, 34, first: 17, step: 43)
-                markWord(group, 35, first: 39, step: 43)
-                markWord(group, 36, first: 18, step: 43)
-                markWord(group, 37, first: 40, step: 43)
-                markWord(group, 38, first: 19, step: 43)
-                markWord(group, 39, first: 41, step: 43)
-                markWord(group, 40, first: 20, step: 43)
-                markWord(group, 41, first: 42, step: 43)
-                markWord(group, 42, first: 21, step: 43)
-                offset &+= sweep.stride
-            }
-        case 45:
-            while offset != sweep.stop {
-                let group = bytes + offset
-                markWord(group, 0, first: 0, step: 45)
-                markWord(group, 1, first: 26, step: 45)
-                markWord(group, 2, first: 7, step: 45)
-                markWord(group, 3, first: 33, step: 45)
-                markWord(group, 4, first: 14, step: 45)
-                markWord(group, 5, first: 40, step: 45)
-                markWord(group, 6, first: 21, step: 45)
-                markWord(group, 7, first: 2, step: 45)
-                markWord(group, 8, first: 28, step: 45)
-                markWord(group, 9, first: 9, step: 45)
-                markWord(group, 10, first: 35, step: 45)
-                markWord(group, 11, first: 16, step: 45)
-                markWord(group, 12, first: 42, step: 45)
-                markWord(group, 13, first: 23, step: 45)
-                markWord(group, 14, first: 4, step: 45)
-                markWord(group, 15, first: 30, step: 45)
-                markWord(group, 16, first: 11, step: 45)
-                markWord(group, 17, first: 37, step: 45)
-                markWord(group, 18, first: 18, step: 45)
-                markWord(group, 19, first: 44, step: 45)
-                markWord(group, 20, first: 25, step: 45)
-                markWord(group, 21, first: 6, step: 45)
-                markWord(group, 22, first: 32, step: 45)
-                markWord(group, 23, first: 13, step: 45)
-                markWord(group, 24, first: 39, step: 45)
-                markWord(group, 25, first: 20, step: 45)
-                markWord(group, 26, first: 1, step: 45)
-                markWord(group, 27, first: 27, step: 45)
-                markWord(group, 28, first: 8, step: 45)
-                markWord(group, 29, first: 34, step: 45)
-                markWord(group, 30, first: 15, step: 45)
-                markWord(group, 31, first: 41, step: 45)
-                markWord(group, 32, first: 22, step: 45)
-                markWord(group, 33, first: 3, step: 45)
-                markWord(group, 34, first: 29, step: 45)
-                markWord(group, 35, first: 10, step: 45)
-                markWord(group, 36, first: 36, step: 45)
-                markWord(group, 37, first: 17, step: 45)
-                markWord(group, 38, first: 43, step: 45)
-                markWord(group, 39, first: 24, step: 45)
-                markWord(group, 40, first: 5, step: 45)
-                markWord(group, 41, first: 31, step: 45)
-                markWord(group, 42, first: 12, step: 45)
-                markWord(group, 43, first: 38, step: 45)
-                markWord(group, 44, first: 19, step: 45)
-                offset &+= sweep.stride
-            }
-        case 47:
-            while offset != sweep.stop {
-                let group = bytes + offset
-                markWord(group, 0, first: 0, step: 47)
-                markWord(group, 1, first: 30, step: 47)
-                markWord(group, 2, first: 13, step: 47)
-                markWord(group, 3, first: 43, step: 47)
-                markWord(group, 4, first: 26, step: 47)
-                markWord(group, 5, first: 9, step: 47)
-                markWord(group, 6, first: 39, step: 47)
-                markWord(group, 7, first: 22, step: 47)
-                markWord(group, 8, first: 5, step: 47)
-                markWord(group, 9, first: 35, step: 47)
-                markWord(group, 10, first: 18, step: 47)
-                markWord(group, 11, first: 1, step: 47)
-                markWord(group, 12, first: 31, step: 47)
-                markWord(group, 13, first: 14, step: 47)
-                markWord(group, 14, first: 44, step: 47)
-                markWord(group, 15, first: 27, step: 47)
-                markWord(group, 16, first: 10, step: 47)
-                markWord(group, 17, first: 40, step: 47)
-                markWord(group, 18, first: 23, step: 47)
-                markWord(group, 19, first: 6, step: 47)
-                markWord(group, 20, first: 36, step: 47)
-                markWord(group, 21, first: 19, step: 47)
-                markWord(group, 22, first: 2, step: 47)
-                markWord(group, 23, first: 32, step: 47)
-                markWord(group, 24, first: 15, step: 47)
-                markWord(group, 25, first: 45, step: 47)
-                markWord(group, 26, first: 28, step: 47)
-                markWord(group, 27, first: 11, step: 47)
-                markWord(group, 28, first: 41, step: 47)
-                markWord(group, 29, first: 24, step: 47)
-                markWord(group, 30, first: 7, step: 47)
-                markWord(group, 31, first: 37, step: 47)
-                markWord(group, 32, first: 20, step: 47)
-                markWord(group, 33, first: 3, step: 47)
-                markWord(group, 34, first: 33, step: 47)
-                markWord(group, 35, first: 16, step: 47)
-                markWord(group, 36, first: 46, step: 47)
-                markWord(group, 37, first: 29, step: 47)
-                markWord(group, 38, first: 12, step: 47)
-                markWord(group, 39, first: 42, step: 47)
-                markWord(group, 40, first: 25, step: 47)
-                markWord(group, 41, first: 8, step: 47)
-                markWord(group, 42, first: 38, step: 47)
-                markWord(group, 43, first: 21, step: 47)
-                markWord(group, 44, first: 4, step: 47)
-                markWord(group, 45, first: 34, step: 47)
-                markWord(group, 46, first: 17, step: 47)
-                offset &+= sweep.stride
-            }
         case 49:
             while offset != sweep.stop {
                 let group = bytes + offset
@@ -3433,7 +3709,7 @@ final class PrimeSieve {
                 offset &+= sweep.stride
             }
         default:
-            preconditionFailure("Word-dense marking requires an odd factor from 33 to 63")
+            preconditionFailure("Word-dense marking requires an odd factor from 49 to 63")
         }
         // END GENERATED DENSE 64
     }

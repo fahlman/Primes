@@ -44,6 +44,18 @@ struct CurrentPhaseVerify {
                 for offset in -2...2 { limits.insert(max(0, boundary + offset)) }
             }
         }
+        // Preserve the 64-bit edges above and check the expanded wide range too.
+        for p in stride(from: 3, through: 47, by: 2) {
+            let square = (p * p - 3) / 2
+            var aligned = square
+            while aligned & 255 != 0 { aligned += p }
+            for end in [square + 255 * p, aligned, aligned + 256 * p, aligned + 512 * p] {
+                for delta in -2...2 {
+                    limits.insert(2 * end + 3 + delta)
+                    limits.insert(2 * end - 13 + delta)
+                }
+            }
+        }
         // Exercise derived 128-bit handlers and their sparse fallback around
         // alignment and first/second group edges, including the 111/113 transition.
         // Include the earlier byte-rounded boundary, which exercises padding.
@@ -76,7 +88,7 @@ struct CurrentPhaseVerify {
             let byteCount = (oddCount + 7) / 8
             // Odd, even and composite cutoffs around all dispatch transitions
             // and around the sparse band edges 251/257 and 499/503.
-            for cap in [1, 2, 3, 4, 62, 63, 64, 65, 66, 67,
+            for cap in [1, 2, 3, 4, 30, 31, 32, 33, 36, 37, 46, 47, 48, 49, 52, 53, 62, 63, 64, 65, 66, 67,
                         109, 110, 111, 112, 113, 114,
                         250, 251, 252, 253, 256, 257, 498, 499, 500, 501, 502, 503, Int.max] {
                 let sieve = CurrentPhaseSieve(limit: limit)

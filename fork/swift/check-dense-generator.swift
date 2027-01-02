@@ -72,10 +72,10 @@ func factorCases(_ output: String, _ name: String, _ range: ClosedRange<Int>) th
 
 // The expected ranges here are intentionally independent of the generator.
 typealias ExpectedHandler = (width: Int, factors: ClosedRange<Int>, helper: String)
-let wide: ExpectedHandler = (256, 3...31, "markWideWord")
+let wide: ExpectedHandler = (256, 3...47, "markWideWord")
 let denseHandlers: [ExpectedHandler] = [
     wide,
-    (64, 33...63, "markWord"),
+    (64, 49...63, "markWord"),
     (128, 65...111, "markVectorWord"),
 ]
 let groups = denseHandlers.map { ("DENSE \($0.width)", $0.width, $0.factors, $0.helper) }
@@ -265,7 +265,7 @@ final class GeneratorChecks {
             .replacingOccurrences(of: "REVERSE-BEGIN\n", with: end64)
         let overlap = try replacingOnce(try replacingOnce(source, end64, ""), begin128, begin128 + end64)
         let corruptBoth = try replacingOnce(
-            try replacingOnce(source, "first: 1, step: 33)", "first: 2, step: 33)"),
+            try replacingOnce(source, "first: 1, step: 49)", "first: 2, step: 49)"),
             "first: 2, step: 65)", "first: 3, step: 65)")
         let insert64 = "        // INSERT GENERATED DENSE 64\n", insert128 = "        // INSERT GENERATED DENSE 128\n"
         let swapped = try replacingOnce(try replacingOnce(template, insert64, "REVERSE-INSERT\n"), insert128, insert64)
@@ -315,7 +315,7 @@ final class GeneratorChecks {
             for (name, corrupted) in [
                 ("corrupt-wide", try replacingOnce(source, "                markWideWord(group, 0, first: 0, 2, 1, 0, step: 3)",
                                                    "                markWideWord(group, 0, first: 0, 2, 1, 1, step: 3)")),
-                ("corrupt-word", try replacingOnce(source, "first: 1, step: 33)", "first: 2, step: 33)")),
+                ("corrupt-word", try replacingOnce(source, "first: 1, step: 49)", "first: 2, step: 49)")),
                 ("corrupt-spaced", try replacingOnce(source, "(group, 1, 49)", "(group, 1, 48)")),
                 ("corrupt-vector", try replacingOnce(source, "first: 2, step: 65)", "first: 3, step: 65)")),
                 ("corrupt-both-blocks", corruptBoth),
@@ -329,7 +329,7 @@ final class GeneratorChecks {
                 ("corrupt-handwritten", try replacingOnce(source, "private let limit: Int", "private let limit: Int // disposable corruption")),
                 ("word-dispatch-cutoff", try replacingOnce(source, "if p < 64 {", "if p < 62 {")),
                 ("vector-dispatch-cutoff", try replacingOnce(source, "if p < 112 {", "if p < 114 {")),
-                ("wide-dispatch-cutoff", try replacingOnce(source, "if p < 32 {", "if p < 34 {")),
+                ("wide-dispatch-cutoff", try replacingOnce(source, "if p < 48 {", "if p < 50 {")),
                 ("spaced-dispatch-cutoff", try replacingOnce(source, "if p < 256 {", "if p < 254 {")),
                 ("source-utf8-bom", "\u{FEFF}" + source),
             ] {
