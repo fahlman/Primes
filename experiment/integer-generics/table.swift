@@ -1,4 +1,6 @@
 import Foundation
+import Builtin
+
 // Each pass owns a fresh odd-only Eratosthenes sieve. Bit i represents 2i + 3,
 // so the next odd multiple of p is p bits away. A set bit means composite.
 final class PrimeSieve {
@@ -505,7 +507,7 @@ private func markLane(_ chunk: inout SIMD4<UInt64>, _ lane: Int, word: Int, from
     let bit = firstBit(inWord: word, from: start, of: p)
     if bit < 64 {
         let mark = (UInt64(1) &<< bit).littleEndian
-        chunk = chunk | SIMD4(lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0)
+        chunk = whole(chunk, SIMD4(lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0))
     }
 }
 
@@ -518,7 +520,7 @@ private func markLane(_ chunk: inout SIMD2<UInt64>, _ lane: Int, word: Int, from
     let bit = firstBit(inWord: word, from: start, of: p)
     if bit < 64 {
         let mark = (UInt64(1) &<< bit).littleEndian
-        chunk = chunk | SIMD2(lane == 0 ? mark : 0, lane == 1 ? mark : 0)
+        chunk = whole(chunk, SIMD2(lane == 0 ? mark : 0, lane == 1 ? mark : 0))
     }
 }
 
@@ -531,9 +533,9 @@ private func markLane(_ chunk: inout SIMD8<UInt64>, _ lane: Int, word: Int, from
     let bit = firstBit(inWord: word, from: start, of: p)
     if bit < 64 {
         let mark = (UInt64(1) &<< bit).littleEndian
-        chunk = chunk | SIMD8(
+        chunk = whole(chunk, SIMD8(
             lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0,
-            lane == 4 ? mark : 0, lane == 5 ? mark : 0, lane == 6 ? mark : 0, lane == 7 ? mark : 0)
+            lane == 4 ? mark : 0, lane == 5 ? mark : 0, lane == 6 ? mark : 0, lane == 7 ? mark : 0))
     }
 }
 
@@ -559,6 +561,20 @@ private func writeOut(_ count: Int, most: Int, _ body: (Int) -> Void) {
         eight(112); eight(120); eight(128); eight(136); eight(144); eight(152); eight(160); eight(168); eight(176)
         eight(184); eight(192); eight(200); eight(208); eight(216); eight(224); eight(232); eight(240); eight(248)
     }
+}
+
+/// One OR of a whole chunk, as one operation. Swift's own `|` works lane by lane.
+@inline(always)
+private func whole(_ a: SIMD2<UInt64>, _ b: SIMD2<UInt64>) -> SIMD2<UInt64> {
+    unsafeBitCast(Builtin.or_Vec2xInt64(a._storage._value, b._storage._value), to: SIMD2<UInt64>.self)
+}
+@inline(always)
+private func whole(_ a: SIMD4<UInt64>, _ b: SIMD4<UInt64>) -> SIMD4<UInt64> {
+    unsafeBitCast(Builtin.or_Vec4xInt64(a._storage._value, b._storage._value), to: SIMD4<UInt64>.self)
+}
+@inline(always)
+private func whole(_ a: SIMD8<UInt64>, _ b: SIMD8<UInt64>) -> SIMD8<UInt64> {
+    unsafeBitCast(Builtin.or_Vec8xInt64(a._storage._value, b._storage._value), to: SIMD8<UInt64>.self)
 }
 
 // A measuring program only: the time of each prime factor with one chunk size, W64 to W512.
