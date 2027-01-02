@@ -1,0 +1,31 @@
+name: Explore integer generic parameters
+
+# Temporary, on this study branch only. Shell only starts the compiler's container.
+on:
+  push:
+    branches: [claude/integer-generics]
+    paths: [.github/workflows/explore.yml, experiment/integer-generics/**]
+
+permissions:
+  contents: read
+
+jobs:
+  explore:
+    name: Explore on ${{ matrix.runner }}
+    if: github.repository == 'fahlman/Primes'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: |
+            PrimeSwift/solution_1
+            experiment
+          persist-credentials: false
+      - run: |
+          lscpu | grep 'Model name'
+          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4 bash experiment/integer-generics/explore.sh
