@@ -559,9 +559,5 @@ private func writeOut(_ count: Int, most: Int, _ body: (Int) -> Void) {
         eight(184); eight(192); eight(200); eight(208); eight(216); eight(224); eight(232); eight(240); eight(248)
     }
 }
-@_cdecl("w256p67") public func w256p67(_ s: UnsafeMutablePointer<UInt8>, _ end: Int) { sweep(s, of: 67, to: end, width: 256, most: 112) }
 @_cdecl("w256p79") public func w256p79(_ s: UnsafeMutablePointer<UInt8>, _ end: Int) { sweep(s, of: 79, to: end, width: 256, most: 112) }
-@_cdecl("w256p97") public func w256p97(_ s: UnsafeMutablePointer<UInt8>, _ end: Int) { sweep(s, of: 97, to: end, width: 256, most: 112) }
-@_cdecl("w512p67") public func w512p67(_ s: UnsafeMutablePointer<UInt8>, _ end: Int) { sweep(s, of: 67, to: end, width: 512, most: 112) }
 @_cdecl("w512p79") public func w512p79(_ s: UnsafeMutablePointer<UInt8>, _ end: Int) { sweep(s, of: 79, to: end, width: 512, most: 112) }
-@_cdecl("w512p97") public func w512p97(_ s: UnsafeMutablePointer<UInt8>, _ end: Int) { sweep(s, of: 97, to: end, width: 512, most: 112) }
