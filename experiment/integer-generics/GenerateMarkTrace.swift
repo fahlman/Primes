@@ -149,9 +149,9 @@ for limit in limits.sorted() {
 }
 // Every way to mark that this processor uses must have run, and no other.
 #if arch(arm64)
-let unused = Path.vector
+private let unused = Path.vector
 #else
-let unused = Path.word
+private let unused = Path.word
 #endif
 for path in Path.allCases { precondition((totalPaths[path.rawValue] == 0) == (path == unused), "Unexpected use of \(path)") }
 print("Verified ascending factor and mark order at \(limits.count) limits, \(totalMarks) marks.")
