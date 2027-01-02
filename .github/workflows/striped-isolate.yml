@@ -1,0 +1,131 @@
+name: Isolate striped Swift sieve and runner costs
+# Fork-only diagnostic evidence. This branch is never a submission input.
+on:
+  push:
+    branches: [codex/swift-isolate]
+    paths: [.github/workflows/striped-isolate.yml]
+
+permissions:
+  contents: read
+
+env:
+  BASE_REVISION: 4df5a7e20a376e442e752129f398dbda0009eb59
+  SOLUTION_REVISION: a3e770a1d2ea80c05539d98aee2729cff5b7740b
+  PACKAGE: PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
+  IMAGE: swift:6.4.4
+
+jobs:
+  isolate:
+    if: github.repository == 'fahlman/Primes'
+    name: Isolate on ${{ matrix.runner }}
+    runs-on: ${{ startsWith(matrix.runner, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [x86-a, x86-b, x86-c, x86-d, x86-e, x86-f, x86-g, x86-h, x86-i, x86-j, x86-k, x86-l, arm-a, arm-b]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.BASE_REVISION }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.SOLUTION_REVISION }}
+          path: solution
+          persist-credentials: false
+      - name: Verify and assemble the two by two comparison
+        run: |
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = "$BASE_REVISION"
+          test "$(git -C solution rev-parse HEAD)" = "$SOLUTION_REVISION"
+          test "$(git -C solution rev-parse HEAD^{tree})" = "28772cc14a4f1c2fa1465c61ea58848d7c2cda4d"
+          mkdir built evidence
+          lscpu | tee evidence/cpu.txt
+          src=Sources/PrimeSieveSwift
+          for file in Package.swift Package.resolved Sources/BenchmarkObserver/BenchmarkObserver.swift "$src/BenchmarkDuration.swift"; do
+            cmp "baseline/$PACKAGE/$file" "solution/$PACKAGE/$file"
+          done
+          cp -R "baseline/$PACKAGE" built/A
+          cp -R "baseline/$PACKAGE" built/B
+          cp -R "baseline/$PACKAGE" built/C
+          cp -R "solution/$PACKAGE" built/D
+          cp "built/D/$src/PrimeSieve.swift" "built/B/$src/PrimeSieve.swift"
+          cp "built/D/$src/main.swift" "built/C/$src/main.swift"
+          for variant in A B C D; do
+            case "$variant" in
+              A) sieve=af4d307c5016f43db94572759aa7d49725c4bea6; runner=5041fcd3c53920316711ce2b852cfd7973cf5b51 ;;
+              B) sieve=f5d270c8eb5e827cc8fbc53e93c8f4f7fb561080; runner=5041fcd3c53920316711ce2b852cfd7973cf5b51 ;;
+              C) sieve=af4d307c5016f43db94572759aa7d49725c4bea6; runner=b35ddf215ad9972ce38b47a3d67136a02a0b532b ;;
+              D) sieve=f5d270c8eb5e827cc8fbc53e93c8f4f7fb561080; runner=b35ddf215ad9972ce38b47a3d67136a02a0b532b ;;
+            esac
+            test "$(git hash-object "built/$variant/$src/PrimeSieve.swift")" = "$sieve"
+            test "$(git hash-object "built/$variant/$src/main.swift")" = "$runner"
+          done
+          sha256sum built/*/Package.* built/*/Sources/*/*.swift | tee evidence/inputs.sha256
+
+      - name: Build the four release executables and check the compiled interfaces
+        run: |
+          set -eu
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          set -o pipefail
+          docker pull "$IMAGE"
+          docker pull "$IMAGE-slim"
+          docker run --rm --network none "$IMAGE" swift --version
+          for variant in A B C D; do
+            docker run --rm -v "$PWD/built/$variant:/opt/app" -w /opt/app "$IMAGE" \
+              swift build --configuration release -Xswiftc -O -Xswiftc -whole-module-optimization -Xswiftc -target-cpu -Xswiftc native \
+              > "evidence/$variant.build" 2>&1 || { cat "evidence/$variant.build"; exit 1; }
+          done
+          sha256sum -c evidence/inputs.sha256
+          sha256sum built/*/.build/release/PrimeSieveSwift | tee evidence/binaries.sha256
+          docker run --rm --network none -v "$PWD:/w:ro" -w /w "$IMAGE" sh -ec '
+            for variant in A B C D; do
+              echo "CLI $variant"
+              swift solution/fork/swift/check-striped-runner.swift "built/$variant/.build/release/PrimeSieveSwift"
+            done'
+
+      - name: Time one worker in balanced order
+        run: |
+          set -eu
+          (set -C; : > /tmp/primes-timing.lock)
+          trap 'rm -f /tmp/primes-timing.lock' EXIT
+          set -o pipefail
+          docker run --rm --network none -v "$PWD/built:/built:ro" "$IMAGE-slim" sh -ec '
+            round=0
+            for cycle in 1 2 3 4 5 6; do
+              for order in "A B D C" "B C A D" "C D B A" "D A C B"; do
+                round=$((round + 1))
+                for variant in $order; do
+                  output=$("/built/$variant/.build/release/PrimeSieveSwift" --threads 1 --time 2 2>&1) || { echo "$output"; exit 1; }
+                  echo "round=$round variant=$variant :: $(printf "%s" "$output" | tr "\n" " ")"
+                  test "$(echo "$output" | wc -l)" -eq 2
+                  echo "$output" | grep -Eq "^Passes: [1-9][0-9]*, Time: [0-9.]+, Avg: [0-9.e+-]+, Threads: 1, Limit: 1000000, Count: 78498, Valid: true, Checksum: [0-9]+$"
+                  echo "$output" | grep -Eq "^yellowcub_fahlman_striped_UInt8;[1-9][0-9]*;[0-9.]+;1;algorithm=base,faithful=yes,bits=1$"
+                done
+              done
+            done' | tee evidence/runs.txt
+          test "$(wc -l < evidence/runs.txt)" -eq 96
+          sha256sum -c evidence/binaries.sha256
+
+      - name: Preserve application disassembly from the actual timed binaries
+        run: |
+          set -euo pipefail
+          for variant in A B C D; do
+            exe="built/$variant/.build/release/PrimeSieveSwift"
+            nm -nS --defined-only "$exe" | grep -E 'PrimeSieveSwift|BenchmarkObserver| main$' > "evidence/$variant.symbols"
+            objdump -d --no-show-raw-insn "$exe" | sed -n -E '/^[[:xdigit:]]+ <(.*PrimeSieveSwift.*|.*BenchmarkObserver.*|main)>:/,/^$/p' > "evidence/$variant.asm"
+            test -s "evidence/$variant.asm"
+            grep -E 'completedPass|Worker|Benchmark|runB0|runSieve' "evidence/$variant.symbols" | head -40 || true
+          done
+          sha256sum evidence/*.asm
+
+      - name: Save validation and optimized output
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: isolate-${{ matrix.runner }}
+          path: evidence
+          if-no-files-found: error
