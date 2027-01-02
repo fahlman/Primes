@@ -1,16 +1,14 @@
-# Runs inside swift:6.4.4: which step of the partial-sweep check is slow. Each has a time limit.
+# usage: inspect.sh SOURCE, inside swift:6.4.4: how long the compiler takes, and in which stage.
 set -u
-X=experiment/integer-generics; mkdir /tmp/c; cp -a PrimeSwift fork /tmp/c/
-package=/tmp/c/PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8
-sieve=$package/Sources/PrimeSieveSwift/PrimeSieve.swift; cp $X/$1.swift $sieve
-step() { n=$1; shift; s=$SECONDS; timeout 120 "$@" > /tmp/log-$n 2>&1; c=$?; echo "step $n: exit $c after $((SECONDS - s)) s: $(tail -1 /tmp/log-$n | cut -c1-150)"; }
-cd /tmp/c/fork/swift; git -C /tmp/c init -q; touch /tmp/primes-timing.lock; mkdir -p .build
-step build-current sh phase-split/build-current.sh .build/phase
-ls .build/phase .build/phase/inputs
-step check .build/phase/phase-current --check
-files="$sieve .build/phase/inputs/CurrentPhaseSieve.swift .build/phase/inputs/CurrentPhaseIdentity.swift phase-split/PhaseSourceGuard.swift phase-split/PhaseSieve.swift phase-split/CurrentPhaseVerify.swift"
-step release swiftc -O -whole-module-optimization -target-cpu native $files -o /tmp/r &
-step asan swiftc -O -sanitize=address $files -o /tmp/a & wait
-step release-wmo-only swiftc -O -whole-module-optimization $files -o /tmp/w
-[ -x /tmp/r ] && step run-release /tmp/r
-[ -x /tmp/a ] && ASAN_OPTIONS=detect_leaks=0 step run-asan /tmp/a
+P=PrimeSwift/solution_1/PrimeSwift_1bitStriped_u8; X=experiment/integer-generics
+[ "$1" = merged ] && f=$P/Sources/PrimeSieveSwift/PrimeSieve.swift || f=$X/$1.swift
+mkdir /tmp/s; cp "$f" /tmp/s/PrimeSieve.swift
+echo 'let s = PrimeSieve(limit: 1_000_000); s.runSieve(); print(s.primes().count)' > /tmp/s/main.swift
+t() { n=$1; shift; s=$(date +%s%N); timeout 200 "$@" > /tmp/log 2>&1; c=$?; e=$(date +%s%N); echo "time $n: $(( (e - s) / 1000000 )) ms, exit $c"; }
+O="-O -whole-module-optimization -target-cpu native"
+t "warm up" swiftc -typecheck /tmp/s/PrimeSieve.swift
+t "to SIL" swiftc $O -emit-sil /tmp/s/*.swift -o /tmp/s/sil
+t "to LLVM IR before its passes" swiftc $O -emit-irgen /tmp/s/*.swift -o /tmp/s/ir
+t "whole program" swiftc $O /tmp/s/*.swift -o /tmp/s/a
+t "whole program again" swiftc $O /tmp/s/*.swift -o /tmp/s/a
+/tmp/s/a; wc -l /tmp/s/sil /tmp/s/ir | head -2
