@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   explore:
-    name: Explore on ${{ matrix.runner }}
+    name: Explore ${{ matrix.version }} on ${{ matrix.runner }}
     if: github.repository == 'fahlman/Primes'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
@@ -19,6 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        version: [tidy, parts, always, loops1, short, short2]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -28,4 +29,4 @@ jobs:
           persist-credentials: false
       - run: |
           lscpu | grep 'Model name'
-          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4 bash experiment/integer-generics/explore.sh
+          docker run --rm -v "$PWD:/w" -w /w swift:6.4.4 bash experiment/integer-generics/explore.sh ${{ matrix.version }}
