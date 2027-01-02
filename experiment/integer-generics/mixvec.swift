@@ -481,16 +481,36 @@ private func markChunk(_ base: UnsafeMutableRawPointer, _ index: Int, from start
 }
 
 /// Marks each multiple of p in one 64-bit lane, each with an OR of the whole chunk. The
-/// compiler then keeps the chunk in one piece even when some lanes have no multiple.
+/// compiler then keeps the chunk in one piece even when some lanes have no multiple. The
+/// vector types are spelled out because a generic `|` works lane by lane.
 @inline(always)
-private func markLane<Chunk: SIMD>(
-    _ chunk: inout Chunk, _ lane: Int, word: Int, from start: Int, of p: Int
-) where Chunk.Scalar == UInt64 {
+private func markLane(_ chunk: inout SIMD8<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
     var bit = firstBit(inWord: word, from: start, of: p)
     while bit < 64 {
-        var mark = Chunk(repeating: 0)
-        mark[lane] = (UInt64(1) &<< bit).littleEndian
-        chunk |= mark
+        let mark = (UInt64(1) &<< bit).littleEndian
+        chunk = chunk | SIMD8(
+            lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0,
+            lane == 4 ? mark : 0, lane == 5 ? mark : 0, lane == 6 ? mark : 0, lane == 7 ? mark : 0)
+        bit &+= p
+    }
+}
+
+@inline(always)
+private func markLane(_ chunk: inout SIMD4<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
+    var bit = firstBit(inWord: word, from: start, of: p)
+    while bit < 64 {
+        let mark = (UInt64(1) &<< bit).littleEndian
+        chunk = chunk | SIMD4(lane == 0 ? mark : 0, lane == 1 ? mark : 0, lane == 2 ? mark : 0, lane == 3 ? mark : 0)
+        bit &+= p
+    }
+}
+
+@inline(always)
+private func markLane(_ chunk: inout SIMD2<UInt64>, _ lane: Int, word: Int, from start: Int, of p: Int) {
+    var bit = firstBit(inWord: word, from: start, of: p)
+    while bit < 64 {
+        let mark = (UInt64(1) &<< bit).littleEndian
+        chunk = chunk | SIMD2(lane == 0 ? mark : 0, lane == 1 ? mark : 0)
         bit &+= p
     }
 }
