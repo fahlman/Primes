@@ -567,40 +567,40 @@ final class PrimeSieve {
         case 995: Spaced<995>.mark(storage, to: bits)
         case 997: Spaced<997>.mark(storage, to: bits)
         #else
-        case 65: Fixed<65>.mark(storage, to: bits)
-        case 67: Fixed<67>.mark(storage, to: bits)
-        case 69: Fixed<69>.mark(storage, to: bits)
-        case 71: Fixed<71>.mark(storage, to: bits)
-        case 73: Fixed<73>.mark(storage, to: bits)
-        case 75: Fixed<75>.mark(storage, to: bits)
-        case 77: Fixed<77>.mark(storage, to: bits)
-        case 79: Fixed<79>.mark(storage, to: bits)
-        case 81: Fixed<81>.mark(storage, to: bits)
-        case 83: Fixed<83>.mark(storage, to: bits)
-        case 85: Fixed<85>.mark(storage, to: bits)
-        case 87: Fixed<87>.mark(storage, to: bits)
-        case 89: Fixed<89>.mark(storage, to: bits)
-        case 91: Fixed<91>.mark(storage, to: bits)
-        case 93: Fixed<93>.mark(storage, to: bits)
-        case 95: Fixed<95>.mark(storage, to: bits)
-        case 97: Fixed<97>.mark(storage, to: bits)
-        case 99: Fixed<99>.mark(storage, to: bits)
-        case 101: Fixed<101>.mark(storage, to: bits)
-        case 103: Fixed<103>.mark(storage, to: bits)
-        case 105: Fixed<105>.mark(storage, to: bits)
-        case 107: Fixed<107>.mark(storage, to: bits)
-        case 109: Fixed<109>.mark(storage, to: bits)
-        case 111: Fixed<111>.mark(storage, to: bits)
-        case 113: Fixed<113>.mark(storage, to: bits)
-        case 115: Fixed<115>.mark(storage, to: bits)
-        case 117: Fixed<117>.mark(storage, to: bits)
-        case 119: Fixed<119>.mark(storage, to: bits)
-        case 121: Fixed<121>.mark(storage, to: bits)
-        case 123: Fixed<123>.mark(storage, to: bits)
-        case 125: Fixed<125>.mark(storage, to: bits)
-        case 127: Fixed<127>.mark(storage, to: bits)
-        case 129: Fixed<129>.mark(storage, to: bits)
-        case 131: Fixed<131>.mark(storage, to: bits)
+        case 65: Large<65>.mark(storage, to: bits)
+        case 67: Large<67>.mark(storage, to: bits)
+        case 69: Large<69>.mark(storage, to: bits)
+        case 71: Large<71>.mark(storage, to: bits)
+        case 73: Large<73>.mark(storage, to: bits)
+        case 75: Large<75>.mark(storage, to: bits)
+        case 77: Large<77>.mark(storage, to: bits)
+        case 79: Large<79>.mark(storage, to: bits)
+        case 81: Large<81>.mark(storage, to: bits)
+        case 83: Large<83>.mark(storage, to: bits)
+        case 85: Large<85>.mark(storage, to: bits)
+        case 87: Large<87>.mark(storage, to: bits)
+        case 89: Large<89>.mark(storage, to: bits)
+        case 91: Large<91>.mark(storage, to: bits)
+        case 93: Large<93>.mark(storage, to: bits)
+        case 95: Large<95>.mark(storage, to: bits)
+        case 97: Large<97>.mark(storage, to: bits)
+        case 99: Large<99>.mark(storage, to: bits)
+        case 101: Large<101>.mark(storage, to: bits)
+        case 103: Large<103>.mark(storage, to: bits)
+        case 105: Large<105>.mark(storage, to: bits)
+        case 107: Large<107>.mark(storage, to: bits)
+        case 109: Large<109>.mark(storage, to: bits)
+        case 111: Large<111>.mark(storage, to: bits)
+        case 113: Large<113>.mark(storage, to: bits)
+        case 115: Large<115>.mark(storage, to: bits)
+        case 117: Large<117>.mark(storage, to: bits)
+        case 119: Large<119>.mark(storage, to: bits)
+        case 121: Large<121>.mark(storage, to: bits)
+        case 123: Large<123>.mark(storage, to: bits)
+        case 125: Large<125>.mark(storage, to: bits)
+        case 127: Large<127>.mark(storage, to: bits)
+        case 129: Wide<129>.mark(storage, to: bits)
+        case 131: Wide<131>.mark(storage, to: bits)
         case 133: Fixed<133>.mark(storage, to: bits)
         case 135: Fixed<135>.mark(storage, to: bits)
         case 137: Fixed<137>.mark(storage, to: bits)
@@ -1101,6 +1101,14 @@ final class PrimeSieve {
         }
     }
 
+    /// The same for factors 129 to 191.
+    private enum Wide<let p: Int> {
+        @inline(never)
+        static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+            sweepWhole(storage, of: p, to: end, most: 192)
+        }
+    }
+
     /// Factors above those, in groups of eight multiples in p bytes, which start at p².
     /// Each multiple has a byte of its own.
     private enum Fixed<let p: Int> {
@@ -1298,56 +1306,52 @@ private func markWord(_ base: UnsafeMutableRawPointer, _ index: Int, from start:
 }
 #else
 /// Marks every multiple of p from p² up to bit `end`, in ascending order, in chunks of
-/// 512 bits, each loaded and stored once.
+/// 256 bits, each loaded and stored once.
 @inline(always)
 private func sweepWhole(_ storage: UnsafeMutablePointer<UInt8>, of p: Int, to end: Int, most: Int) {
     let bytes = UnsafeMutableRawPointer(storage)
     let square = (p * p - 3) / 2
-    let first = square / 512 + 1
-    guard first * 512 <= end else {
+    let first = square / 256 + 1
+    guard first * 256 <= end else {
         markSingles(storage, of: p, from: square, to: end)
         return
     }
     // The chunk that holds p², from p² on. After it the positions repeat every p chunks.
     markWhole(bytes, first - 1, from: square, of: p)
-    let start = p - 1 - (first * 512 - square - 1) % p
-    let groups = (end / 512 - first) / p
-    var group = bytes + first * (512 / 8)
+    let start = p - 1 - (first * 256 - square - 1) % p
+    let groups = (end / 256 - first) / p
+    var group = bytes + first * (256 / 8)
     for _ in 0..<groups {
         writeOut(p, most: most) { markWhole(group, $0, from: start, of: p) }
-        group += 512 / 8 * p
+        group += 256 / 8 * p
     }
     // Fewer than p whole chunks remain, plus any partial one.
-    let chunks = (end / 512 - first) % p
+    let chunks = (end / 256 - first) % p
     writeOut(p, most: most) { if $0 < chunks { markWhole(group, $0, from: start, of: p) } }
-    let marks = chunks * 512 > start ? (chunks * 512 - start + p - 1) / p : 0
-    markSingles(storage, of: p, from: (first + groups * p) * 512 + start + marks * p, to: end)
+    let marks = chunks * 256 > start ? (chunks * 256 - start + p - 1) / p : 0
+    markSingles(storage, of: p, from: (first + groups * p) * 256 + start + marks * p, to: end)
 }
 
 /// Marks one chunk for a factor above 64, each multiple with an OR of the whole chunk.
 @inline(always)
 private func markWhole(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int) {
-    var chunk = base.loadUnaligned(fromByteOffset: index &* 64, as: SIMD8<UInt64>.self)
-    let bit = firstBit(from: index &* 512, start: start, of: p)
+    var chunk = base.loadUnaligned(fromByteOffset: index &* 32, as: SIMD4<UInt64>.self)
+    let bit = firstBit(from: index &* 256, start: start, of: p)
     mark(&chunk, bit)
     mark(&chunk, bit &+ 1 &* p)
     mark(&chunk, bit &+ 2 &* p)
     mark(&chunk, bit &+ 3 &* p)
-    mark(&chunk, bit &+ 4 &* p)
-    mark(&chunk, bit &+ 5 &* p)
-    mark(&chunk, bit &+ 6 &* p)
-    mark(&chunk, bit &+ 7 &* p)
-    base.storeBytes(of: chunk, toByteOffset: index &* 64, as: SIMD8<UInt64>.self)
+    base.storeBytes(of: chunk, toByteOffset: index &* 32, as: SIMD4<UInt64>.self)
 }
 
 /// Marks one bit of a chunk with one OR. The compiler then keeps the chunk in one piece
 /// even when some lanes have no multiple.
 @inline(always)
-private func mark(_ chunk: inout SIMD8<UInt64>, _ bit: Int) {
-    guard bit < 512 else { return }
-    var mark = SIMD8<UInt64>(repeating: 0)
+private func mark(_ chunk: inout SIMD4<UInt64>, _ bit: Int) {
+    guard bit < 256 else { return }
+    var mark = SIMD4<UInt64>(repeating: 0)
     mark[bit >> 6] = (UInt64(1) &<< (bit & 63)).littleEndian
-    chunk = unsafeBitCast(Builtin.or_Vec8xInt64(chunk._storage._value, mark._storage._value), to: SIMD8<UInt64>.self)
+    chunk = unsafeBitCast(Builtin.or_Vec4xInt64(chunk._storage._value, mark._storage._value), to: SIMD4<UInt64>.self)
 }
 #endif
 

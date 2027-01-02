@@ -567,102 +567,102 @@ final class PrimeSieve {
         case 995: Spaced<995>.mark(storage, to: bits)
         case 997: Spaced<997>.mark(storage, to: bits)
         #else
-        case 65: Fixed<65>.mark(storage, to: bits)
-        case 67: Fixed<67>.mark(storage, to: bits)
-        case 69: Fixed<69>.mark(storage, to: bits)
-        case 71: Fixed<71>.mark(storage, to: bits)
-        case 73: Fixed<73>.mark(storage, to: bits)
-        case 75: Fixed<75>.mark(storage, to: bits)
-        case 77: Fixed<77>.mark(storage, to: bits)
-        case 79: Fixed<79>.mark(storage, to: bits)
-        case 81: Fixed<81>.mark(storage, to: bits)
-        case 83: Fixed<83>.mark(storage, to: bits)
-        case 85: Fixed<85>.mark(storage, to: bits)
-        case 87: Fixed<87>.mark(storage, to: bits)
-        case 89: Fixed<89>.mark(storage, to: bits)
-        case 91: Fixed<91>.mark(storage, to: bits)
-        case 93: Fixed<93>.mark(storage, to: bits)
-        case 95: Fixed<95>.mark(storage, to: bits)
-        case 97: Fixed<97>.mark(storage, to: bits)
-        case 99: Fixed<99>.mark(storage, to: bits)
-        case 101: Fixed<101>.mark(storage, to: bits)
-        case 103: Fixed<103>.mark(storage, to: bits)
-        case 105: Fixed<105>.mark(storage, to: bits)
-        case 107: Fixed<107>.mark(storage, to: bits)
-        case 109: Fixed<109>.mark(storage, to: bits)
-        case 111: Fixed<111>.mark(storage, to: bits)
-        case 113: Fixed<113>.mark(storage, to: bits)
-        case 115: Fixed<115>.mark(storage, to: bits)
-        case 117: Fixed<117>.mark(storage, to: bits)
-        case 119: Fixed<119>.mark(storage, to: bits)
-        case 121: Fixed<121>.mark(storage, to: bits)
-        case 123: Fixed<123>.mark(storage, to: bits)
-        case 125: Fixed<125>.mark(storage, to: bits)
-        case 127: Fixed<127>.mark(storage, to: bits)
-        case 129: Fixed<129>.mark(storage, to: bits)
-        case 131: Fixed<131>.mark(storage, to: bits)
-        case 133: Fixed<133>.mark(storage, to: bits)
-        case 135: Fixed<135>.mark(storage, to: bits)
-        case 137: Fixed<137>.mark(storage, to: bits)
-        case 139: Fixed<139>.mark(storage, to: bits)
-        case 141: Fixed<141>.mark(storage, to: bits)
-        case 143: Fixed<143>.mark(storage, to: bits)
-        case 145: Fixed<145>.mark(storage, to: bits)
-        case 147: Fixed<147>.mark(storage, to: bits)
-        case 149: Fixed<149>.mark(storage, to: bits)
-        case 151: Fixed<151>.mark(storage, to: bits)
-        case 153: Fixed<153>.mark(storage, to: bits)
-        case 155: Fixed<155>.mark(storage, to: bits)
-        case 157: Fixed<157>.mark(storage, to: bits)
-        case 159: Fixed<159>.mark(storage, to: bits)
-        case 161: Fixed<161>.mark(storage, to: bits)
-        case 163: Fixed<163>.mark(storage, to: bits)
-        case 165: Fixed<165>.mark(storage, to: bits)
-        case 167: Fixed<167>.mark(storage, to: bits)
-        case 169: Fixed<169>.mark(storage, to: bits)
-        case 171: Fixed<171>.mark(storage, to: bits)
-        case 173: Fixed<173>.mark(storage, to: bits)
-        case 175: Fixed<175>.mark(storage, to: bits)
-        case 177: Fixed<177>.mark(storage, to: bits)
-        case 179: Fixed<179>.mark(storage, to: bits)
-        case 181: Fixed<181>.mark(storage, to: bits)
-        case 183: Fixed<183>.mark(storage, to: bits)
-        case 185: Fixed<185>.mark(storage, to: bits)
-        case 187: Fixed<187>.mark(storage, to: bits)
-        case 189: Fixed<189>.mark(storage, to: bits)
-        case 191: Fixed<191>.mark(storage, to: bits)
-        case 193: Fixed<193>.mark(storage, to: bits)
-        case 195: Fixed<195>.mark(storage, to: bits)
-        case 197: Fixed<197>.mark(storage, to: bits)
-        case 199: Fixed<199>.mark(storage, to: bits)
-        case 201: Fixed<201>.mark(storage, to: bits)
-        case 203: Fixed<203>.mark(storage, to: bits)
-        case 205: Fixed<205>.mark(storage, to: bits)
-        case 207: Fixed<207>.mark(storage, to: bits)
-        case 209: Fixed<209>.mark(storage, to: bits)
-        case 211: Fixed<211>.mark(storage, to: bits)
-        case 213: Fixed<213>.mark(storage, to: bits)
-        case 215: Fixed<215>.mark(storage, to: bits)
-        case 217: Fixed<217>.mark(storage, to: bits)
-        case 219: Fixed<219>.mark(storage, to: bits)
-        case 221: Fixed<221>.mark(storage, to: bits)
-        case 223: Fixed<223>.mark(storage, to: bits)
-        case 225: Fixed<225>.mark(storage, to: bits)
-        case 227: Fixed<227>.mark(storage, to: bits)
-        case 229: Fixed<229>.mark(storage, to: bits)
-        case 231: Fixed<231>.mark(storage, to: bits)
-        case 233: Fixed<233>.mark(storage, to: bits)
-        case 235: Fixed<235>.mark(storage, to: bits)
-        case 237: Fixed<237>.mark(storage, to: bits)
-        case 239: Fixed<239>.mark(storage, to: bits)
-        case 241: Fixed<241>.mark(storage, to: bits)
-        case 243: Fixed<243>.mark(storage, to: bits)
-        case 245: Fixed<245>.mark(storage, to: bits)
-        case 247: Fixed<247>.mark(storage, to: bits)
-        case 249: Fixed<249>.mark(storage, to: bits)
-        case 251: Fixed<251>.mark(storage, to: bits)
-        case 253: Fixed<253>.mark(storage, to: bits)
-        case 255: Fixed<255>.mark(storage, to: bits)
+        case 65: Large<65>.mark(storage, to: bits)
+        case 67: Large<67>.mark(storage, to: bits)
+        case 69: Large<69>.mark(storage, to: bits)
+        case 71: Large<71>.mark(storage, to: bits)
+        case 73: Large<73>.mark(storage, to: bits)
+        case 75: Large<75>.mark(storage, to: bits)
+        case 77: Large<77>.mark(storage, to: bits)
+        case 79: Large<79>.mark(storage, to: bits)
+        case 81: Large<81>.mark(storage, to: bits)
+        case 83: Large<83>.mark(storage, to: bits)
+        case 85: Large<85>.mark(storage, to: bits)
+        case 87: Large<87>.mark(storage, to: bits)
+        case 89: Large<89>.mark(storage, to: bits)
+        case 91: Large<91>.mark(storage, to: bits)
+        case 93: Large<93>.mark(storage, to: bits)
+        case 95: Large<95>.mark(storage, to: bits)
+        case 97: Large<97>.mark(storage, to: bits)
+        case 99: Large<99>.mark(storage, to: bits)
+        case 101: Large<101>.mark(storage, to: bits)
+        case 103: Large<103>.mark(storage, to: bits)
+        case 105: Large<105>.mark(storage, to: bits)
+        case 107: Large<107>.mark(storage, to: bits)
+        case 109: Large<109>.mark(storage, to: bits)
+        case 111: Large<111>.mark(storage, to: bits)
+        case 113: Large<113>.mark(storage, to: bits)
+        case 115: Large<115>.mark(storage, to: bits)
+        case 117: Large<117>.mark(storage, to: bits)
+        case 119: Large<119>.mark(storage, to: bits)
+        case 121: Large<121>.mark(storage, to: bits)
+        case 123: Large<123>.mark(storage, to: bits)
+        case 125: Large<125>.mark(storage, to: bits)
+        case 127: Large<127>.mark(storage, to: bits)
+        case 129: Wide<129>.mark(storage, to: bits)
+        case 131: Wide<131>.mark(storage, to: bits)
+        case 133: Wide<133>.mark(storage, to: bits)
+        case 135: Wide<135>.mark(storage, to: bits)
+        case 137: Wide<137>.mark(storage, to: bits)
+        case 139: Wide<139>.mark(storage, to: bits)
+        case 141: Wide<141>.mark(storage, to: bits)
+        case 143: Wide<143>.mark(storage, to: bits)
+        case 145: Wide<145>.mark(storage, to: bits)
+        case 147: Wide<147>.mark(storage, to: bits)
+        case 149: Wide<149>.mark(storage, to: bits)
+        case 151: Wide<151>.mark(storage, to: bits)
+        case 153: Wide<153>.mark(storage, to: bits)
+        case 155: Wide<155>.mark(storage, to: bits)
+        case 157: Wide<157>.mark(storage, to: bits)
+        case 159: Wide<159>.mark(storage, to: bits)
+        case 161: Wide<161>.mark(storage, to: bits)
+        case 163: Wide<163>.mark(storage, to: bits)
+        case 165: Wide<165>.mark(storage, to: bits)
+        case 167: Wide<167>.mark(storage, to: bits)
+        case 169: Wide<169>.mark(storage, to: bits)
+        case 171: Wide<171>.mark(storage, to: bits)
+        case 173: Wide<173>.mark(storage, to: bits)
+        case 175: Wide<175>.mark(storage, to: bits)
+        case 177: Wide<177>.mark(storage, to: bits)
+        case 179: Wide<179>.mark(storage, to: bits)
+        case 181: Wide<181>.mark(storage, to: bits)
+        case 183: Wide<183>.mark(storage, to: bits)
+        case 185: Wide<185>.mark(storage, to: bits)
+        case 187: Wide<187>.mark(storage, to: bits)
+        case 189: Wide<189>.mark(storage, to: bits)
+        case 191: Wide<191>.mark(storage, to: bits)
+        case 193: Widest<193>.mark(storage, to: bits)
+        case 195: Widest<195>.mark(storage, to: bits)
+        case 197: Widest<197>.mark(storage, to: bits)
+        case 199: Widest<199>.mark(storage, to: bits)
+        case 201: Widest<201>.mark(storage, to: bits)
+        case 203: Widest<203>.mark(storage, to: bits)
+        case 205: Widest<205>.mark(storage, to: bits)
+        case 207: Widest<207>.mark(storage, to: bits)
+        case 209: Widest<209>.mark(storage, to: bits)
+        case 211: Widest<211>.mark(storage, to: bits)
+        case 213: Widest<213>.mark(storage, to: bits)
+        case 215: Widest<215>.mark(storage, to: bits)
+        case 217: Widest<217>.mark(storage, to: bits)
+        case 219: Widest<219>.mark(storage, to: bits)
+        case 221: Widest<221>.mark(storage, to: bits)
+        case 223: Widest<223>.mark(storage, to: bits)
+        case 225: Widest<225>.mark(storage, to: bits)
+        case 227: Widest<227>.mark(storage, to: bits)
+        case 229: Widest<229>.mark(storage, to: bits)
+        case 231: Widest<231>.mark(storage, to: bits)
+        case 233: Widest<233>.mark(storage, to: bits)
+        case 235: Widest<235>.mark(storage, to: bits)
+        case 237: Widest<237>.mark(storage, to: bits)
+        case 239: Widest<239>.mark(storage, to: bits)
+        case 241: Widest<241>.mark(storage, to: bits)
+        case 243: Widest<243>.mark(storage, to: bits)
+        case 245: Widest<245>.mark(storage, to: bits)
+        case 247: Widest<247>.mark(storage, to: bits)
+        case 249: Widest<249>.mark(storage, to: bits)
+        case 251: Widest<251>.mark(storage, to: bits)
+        case 253: Widest<253>.mark(storage, to: bits)
+        case 255: Widest<255>.mark(storage, to: bits)
         case 257: Fixed<257>.mark(storage, to: bits)
         case 259: Fixed<259>.mark(storage, to: bits)
         case 261: Fixed<261>.mark(storage, to: bits)
@@ -1101,6 +1101,22 @@ final class PrimeSieve {
         }
     }
 
+    /// The same for factors 129 to 191.
+    private enum Wide<let p: Int> {
+        @inline(never)
+        static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+            sweepWhole(storage, of: p, to: end, most: 192)
+        }
+    }
+
+    /// The same for factors 193 to 255.
+    private enum Widest<let p: Int> {
+        @inline(never)
+        static func mark(_ storage: UnsafeMutablePointer<UInt8>, to end: Int) {
+            sweepWhole(storage, of: p, to: end, most: 256)
+        }
+    }
+
     /// Factors above those, in groups of eight multiples in p bytes, which start at p².
     /// Each multiple has a byte of its own.
     private enum Fixed<let p: Int> {
@@ -1298,56 +1314,52 @@ private func markWord(_ base: UnsafeMutableRawPointer, _ index: Int, from start:
 }
 #else
 /// Marks every multiple of p from p² up to bit `end`, in ascending order, in chunks of
-/// 512 bits, each loaded and stored once.
+/// 256 bits, each loaded and stored once.
 @inline(always)
 private func sweepWhole(_ storage: UnsafeMutablePointer<UInt8>, of p: Int, to end: Int, most: Int) {
     let bytes = UnsafeMutableRawPointer(storage)
     let square = (p * p - 3) / 2
-    let first = square / 512 + 1
-    guard first * 512 <= end else {
+    let first = square / 256 + 1
+    guard first * 256 <= end else {
         markSingles(storage, of: p, from: square, to: end)
         return
     }
     // The chunk that holds p², from p² on. After it the positions repeat every p chunks.
     markWhole(bytes, first - 1, from: square, of: p)
-    let start = p - 1 - (first * 512 - square - 1) % p
-    let groups = (end / 512 - first) / p
-    var group = bytes + first * (512 / 8)
+    let start = p - 1 - (first * 256 - square - 1) % p
+    let groups = (end / 256 - first) / p
+    var group = bytes + first * (256 / 8)
     for _ in 0..<groups {
         writeOut(p, most: most) { markWhole(group, $0, from: start, of: p) }
-        group += 512 / 8 * p
+        group += 256 / 8 * p
     }
     // Fewer than p whole chunks remain, plus any partial one.
-    let chunks = (end / 512 - first) % p
+    let chunks = (end / 256 - first) % p
     writeOut(p, most: most) { if $0 < chunks { markWhole(group, $0, from: start, of: p) } }
-    let marks = chunks * 512 > start ? (chunks * 512 - start + p - 1) / p : 0
-    markSingles(storage, of: p, from: (first + groups * p) * 512 + start + marks * p, to: end)
+    let marks = chunks * 256 > start ? (chunks * 256 - start + p - 1) / p : 0
+    markSingles(storage, of: p, from: (first + groups * p) * 256 + start + marks * p, to: end)
 }
 
 /// Marks one chunk for a factor above 64, each multiple with an OR of the whole chunk.
 @inline(always)
 private func markWhole(_ base: UnsafeMutableRawPointer, _ index: Int, from start: Int, of p: Int) {
-    var chunk = base.loadUnaligned(fromByteOffset: index &* 64, as: SIMD8<UInt64>.self)
-    let bit = firstBit(from: index &* 512, start: start, of: p)
+    var chunk = base.loadUnaligned(fromByteOffset: index &* 32, as: SIMD4<UInt64>.self)
+    let bit = firstBit(from: index &* 256, start: start, of: p)
     mark(&chunk, bit)
     mark(&chunk, bit &+ 1 &* p)
     mark(&chunk, bit &+ 2 &* p)
     mark(&chunk, bit &+ 3 &* p)
-    mark(&chunk, bit &+ 4 &* p)
-    mark(&chunk, bit &+ 5 &* p)
-    mark(&chunk, bit &+ 6 &* p)
-    mark(&chunk, bit &+ 7 &* p)
-    base.storeBytes(of: chunk, toByteOffset: index &* 64, as: SIMD8<UInt64>.self)
+    base.storeBytes(of: chunk, toByteOffset: index &* 32, as: SIMD4<UInt64>.self)
 }
 
 /// Marks one bit of a chunk with one OR. The compiler then keeps the chunk in one piece
 /// even when some lanes have no multiple.
 @inline(always)
-private func mark(_ chunk: inout SIMD8<UInt64>, _ bit: Int) {
-    guard bit < 512 else { return }
-    var mark = SIMD8<UInt64>(repeating: 0)
+private func mark(_ chunk: inout SIMD4<UInt64>, _ bit: Int) {
+    guard bit < 256 else { return }
+    var mark = SIMD4<UInt64>(repeating: 0)
     mark[bit >> 6] = (UInt64(1) &<< (bit & 63)).littleEndian
-    chunk = unsafeBitCast(Builtin.or_Vec8xInt64(chunk._storage._value, mark._storage._value), to: SIMD8<UInt64>.self)
+    chunk = unsafeBitCast(Builtin.or_Vec4xInt64(chunk._storage._value, mark._storage._value), to: SIMD4<UInt64>.self)
 }
 #endif
 
