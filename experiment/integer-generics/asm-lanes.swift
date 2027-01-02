@@ -1,4 +1,4 @@
-import _Builtin_intrinsics.intel.immintrin
+import _Builtin_intrinsics.intel
 // Each pass owns a fresh odd-only Eratosthenes sieve. Bit i represents 2i + 3,
 // so the next odd multiple of p is p bits away. A set bit means composite.
 final class PrimeSieve {
